@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Nearby Services{% endblock %}
+{% block head %}<style>
+#nearbyMap{height:450px;}
+@keyframes pulse{
+0%{transform:scale(.8);opacity:1;}
+70%{transform:scale(2);opacity:0;}
+100%{transform:scale(2);opacity:0;}
+}
+</style>{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-hospital-fill text-success me-2"></i>Nearby Services</h1>
+    <p class="page-subtitle">Police stations, hospitals, ATMs, fuel stations near you</p>
+  </div>
+</div>
+<div class="row g-3 mb-4">
+  {% for stype, icon, color, label in [
+    ('hospital','hospital-fill','success','Hospital'),
+    ('police','shield-fill','primary','Police Station'),
+    ('atm','credit-card-fill','warning','ATM'),
+    ('gas_station','fuel-pump-fill','danger','Petrol Pump')
+  ] %}
+  <div class="col-6 col-md-3 fade-in-up">
+    <button class="btn w-100 py-3 d-flex flex-column align-items-center gap-1 border"
+            style="border-radius:16px;background:white;box-shadow:var(--shadow);"
+            onclick="searchNearby('{{ stype }}', this)">
+      <i class="bi bi-{{ icon }} text-{{ color }} fs-2"></i>
+      <span class="small fw-semibold">{{ label }}</span>
+    </button>
+  </div>
+  {% endfor %}
+</div>
+<div class="card fade-in-up">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-map text-primary me-2"></i>Nearby Map
+    <span class="text-muted fw-normal small ms-2" id="mapStatus">Select a category above</span>
+  </div>
+  <div id="nearbyMap"></div>
+</div>
+<div id="servicesList" class="row g-3 mt-2"></div>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+<script>
+let map,userLoc;
+let markers=[];
+
+function initMap(){
+    map=L.map('nearbyMap').setView([20.5937,78.9629],5);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+        attribution:'© OpenStreetMap'
+    }).addTo(map);
+
+    if(navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(pos=>{
+            userLoc=[pos.coords.latitude,pos.coords.longitude];
+            
+// Glowing user location marker
+const userIcon = L.divIcon({
+    className: '',
+    html: `
+    <div style="
+        position:relative;
+        width:26px;
+        height:26px;
+    ">
+        <div style="
+            position:absolute;
+            width:26px;
+            height:26px;
+            background:rgba(0,123,255,.25);
+            border-radius:50%;
+            animation:pulse 2s infinite;
+        "></div>
+        <div style="
+            position:absolute;
+            left:6px;
+            top:6px;
+            width:14px;
+            height:14px;
+            background:#0d6efd;
+            border:3px solid white;
+            border-radius:50%;
+            box-shadow:0 0 12px rgba(13,110,253,.8);
+        "></div>
+    </div>`,
+    iconSize:[26,26],
+    iconAnchor:[13,13]
+});
+
+L.marker(userLoc,{icon:userIcon})
+ .addTo(map)
+ .bindPopup("<b>📍 You are here</b>");
+
+map.setView(userLoc,14);
+
+        });
+    }
+}
+
+function clearMarkers(){
+    markers.forEach(m=>map.removeLayer(m));
+    markers=[];
+}
+
+let routeControl;
+
+function showRoute(lat,lon){
+    if(routeControl){ map.removeControl(routeControl); }
+    routeControl=L.Routing.control({
+        waypoints:[L.latLng(userLoc[0],userLoc[1]),L.latLng(lat,lon)],
+        routeWhileDragging:false,
+        addWaypoints:false,
+        draggableWaypoints:false,
+        fitSelectedRoutes:true
+    }).addTo(map);
+}
+
+function searchNearby(type,btn){
+    if(!userLoc){
+        showToast('Location not available yet. Please wait.','warning');
+        return;
+    }
+
+    document.getElementById('mapStatus').textContent='Searching...';
+    clearMarkers();
+
+    const osmType=(type==='gas_station')?'fuel':type;
+
+    const q=`https://overpass-api.de/api/interpreter?data=[out:json];node(around:5000,${userLoc[0]},${userLoc[1]})[amenity=${osmType}];out;`;
+
+    fetch(q)
+    .then(r=>r.json())
+    .then(data=>{
+        let results=data.elements||[];
+
+        results.forEach(r=>{
+            r.distance=map.distance(L.latLng(userLoc[0],userLoc[1]),L.latLng(r.lat,r.lon));
+        });
+
+        results.sort((a,b)=>a.distance-b.distance);
+
+        document.getElementById('mapStatus').textContent=`Found ${results.length} ${osmType}`;
+
+        document.getElementById('servicesList').innerHTML=results.map(r=>{
+            const d=r.distance<1000?`${Math.round(r.distance)} m`:`${(r.distance/1000).toFixed(1)} km`;
+            return `
+            <div class="col-12 col-md-6 col-lg-4">
+              <div class="card h-100 shadow-sm service-card" style="cursor:pointer"
+                   onclick="showRoute(${r.lat},${r.lon})">
+                <div class="card-body">
+                  <h6>${r.tags.name||'Unnamed'}</h6>
+                  <small class="text-muted">📍 ${d}</small><br>
+                  <button class="btn btn-sm btn-primary mt-2"
+                    onclick="event.stopPropagation();showRoute(${r.lat},${r.lon})">
+                    Get Directions
+                  </button>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+
+        results.slice(0,10).forEach(r=>{
+            const m=L.marker([r.lat,r.lon]).addTo(map)
+             .bindPopup(`<b>${r.tags.name||'Unnamed'}</b><br>${(r.distance/1000).toFixed(2)} km`);
+            markers.push(m);
+        });
+
+        if(markers.length){
+            map.fitBounds(L.featureGroup(markers).getBounds().pad(0.2));
+        }
+    });
+}
+
+initMap();
+</script>
+{% endblock %}

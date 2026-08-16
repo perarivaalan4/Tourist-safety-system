@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-speedometer2 text-primary me-2"></i>Admin Dashboard</h1>
+    <p class="page-subtitle">Smart Tourist Safety Monitoring — Control Center</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('main.admin_live_map') }}" class="btn btn-outline-primary">
+      <i class="bi bi-map me-1"></i>Live Map
+    </a>
+    <a href="{{ url_for('main.admin_reports') }}" class="btn btn-outline-secondary">
+      <i class="bi bi-file-earmark-pdf me-1"></i>Reports
+    </a>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-2 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#eff6ff;"><i class="bi bi-people-fill text-primary fs-4"></i></div>
+      <div class="stat-info">
+        <div class="label">Total Tourists</div>
+        <div class="value text-primary">{{ total_tourists }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#f0fdf4;"><i class="bi bi-person-check-fill text-success fs-4"></i></div>
+      <div class="stat-info">
+        <div class="label">Active</div>
+        <div class="value text-success">{{ active_tourists }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#fdf4ff;"><i class="bi bi-geo-alt-fill text-purple fs-4" style="color:#9333ea;"></i></div>
+      <div class="stat-info">
+        <div class="label">Places</div>
+        <div class="value" style="color:#9333ea;">{{ total_places }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#fff7ed;"><i class="bi bi-exclamation-triangle-fill text-warning fs-4"></i></div>
+      <div class="stat-info">
+        <div class="label">Incidents</div>
+        <div class="value text-warning">{{ total_incidents }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#fef2f2;"><i class="bi bi-alarm-fill text-danger fs-4"></i></div>
+      <div class="stat-info">
+        <div class="label">Active SOS</div>
+        <div class="value text-danger">{{ active_sos }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-2 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#f0fdf4;"><i class="bi bi-hourglass-split text-info fs-4"></i></div>
+      <div class="stat-info">
+        <div class="label">Pending</div>
+        <div class="value text-info">{{ pending_incidents }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Active SOS Alerts -->
+  <div class="col-12 col-lg-6 fade-in-up">
+    <div class="card">
+      <div class="card-header bg-white d-flex align-items-center justify-content-between fw-semibold">
+        <span class="d-flex align-items-center gap-2">
+          <span class="d-inline-block rounded-circle bg-danger" style="width:10px;height:10px;animation:sosPulse 1.5s infinite;"></span>
+          <i class="bi bi-alarm-fill text-danger me-1"></i>Live SOS Alerts
+        </span>
+        <a href="{{ url_for('main.admin_sos') }}" class="btn btn-sm btn-outline-danger">View All</a>
+      </div>
+      <div class="card-body p-0">
+        {% if recent_sos %}
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead><tr><th>Tourist</th><th>Time</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {% for s in recent_sos %}
+              <tr id="sos-row-{{ s.id }}">
+                <td>
+                  <div class="fw-semibold small">{{ s.user.name }}</div>
+                  <div class="text-muted" style="font-size:0.75rem;">{{ s.user.email }}</div>
+                </td>
+                <td class="small text-muted">{{ s.created_at.strftime('%d %b, %H:%M') }}</td>
+                <td class="sos-status">
+                  <span class="badge status-{{ s.status }}">{{ s.status|capitalize }}</span>
+                </td>
+                <td>
+                  {% if s.status == 'active' %}
+                  <button class="btn btn-success btn-sm resolve-btn" onclick="resolveSOSAdmin({{ s.id }})">
+                    <i class="bi bi-check2 me-1"></i>Resolve
+                  </button>
+                  {% endif %}
+                  {% if s.latitude %}
+                  <a href="https://maps.google.com/?q={{ s.latitude }},{{ s.longitude }}" target="_blank"
+                     class="btn btn-outline-primary btn-sm ms-1">
+                    <i class="bi bi-geo-alt"></i>
+                  </a>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">
+          <i class="bi bi-check-circle-fill text-success fs-2 mb-2 d-block"></i>
+          No active SOS alerts. All clear!
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Incidents -->
+  <div class="col-12 col-lg-6 fade-in-up">
+    <div class="card">
+      <div class="card-header bg-white d-flex align-items-center justify-content-between fw-semibold">
+        <span><i class="bi bi-exclamation-triangle text-warning me-2"></i>Recent Incidents</span>
+        <a href="{{ url_for('main.admin_incidents') }}" class="btn btn-sm btn-outline-warning">View All</a>
+      </div>
+      <div class="card-body p-0">
+        {% if recent_incidents %}
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead><tr><th>Tourist</th><th>Type</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>
+              {% for inc in recent_incidents %}
+              <tr>
+                <td class="small fw-semibold">{{ inc.user.name }}</td>
+                <td><span class="badge bg-secondary">{{ inc.incident_type }}</span></td>
+                <td><span class="badge status-{{ inc.status }}">{{ inc.status|capitalize }}</span></td>
+                <td class="small text-muted">{{ inc.created_at.strftime('%d %b') }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted small">No incidents reported recently.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Actions -->
+  <div class="col-12 fade-in-up">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold"><i class="bi bi-lightning-fill text-warning me-2"></i>Quick Actions</div>
+      <div class="card-body">
+        <div class="row g-3">
+          {% for href, icon, color, label in [
+            (url_for('main.admin_add_place'),'geo-alt-fill','primary','Add Tourist Place'),
+            (url_for('main.admin_add_danger_zone'),'exclamation-octagon-fill','danger','Add Danger Zone'),
+            (url_for('main.admin_live_map'),'map-fill','success','View Live Map'),
+            (url_for('main.admin_analytics'),'bar-chart-fill','info','Analytics'),
+            (url_for('main.report_incidents_pdf'),'file-earmark-pdf-fill','danger','Download PDF Report'),
+            (url_for('main.report_tourists_csv'),'file-earmark-spreadsheet-fill','success','Export Tourists CSV')
+          ] %}
+          <div class="col-6 col-md-4 col-lg-2">
+            <a href="{{ href }}" class="btn btn-outline-{{ color }} w-100 py-3 d-flex flex-column align-items-center gap-1" style="border-radius:14px;">
+              <i class="bi bi-{{ icon }} fs-3"></i>
+              <span style="font-size:0.78rem;font-weight:600;">{{ label }}</span>
+            </a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

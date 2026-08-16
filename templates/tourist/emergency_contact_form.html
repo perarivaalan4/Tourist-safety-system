@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if contact else 'Add' }} Emergency Contact{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title">{{ 'Edit' if contact else 'Add' }} Emergency Contact</h1>
+  </div>
+  <a href="{{ url_for('main.emergency_contacts') }}" class="btn btn-outline-secondary">← Back</a>
+</div>
+<div class="row justify-content-center">
+  <div class="col-12 col-md-6">
+    <div class="card fade-in-up">
+      <div class="card-body p-4">
+        <form method="POST">
+          <div class="mb-3">
+            <label class="form-label">Full Name *</label>
+            <input type="text" class="form-control" name="name" value="{{ contact.name if contact else '' }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Phone Number *</label>
+            <input type="tel" class="form-control" name="phone" value="{{ contact.phone if contact else '' }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Relationship</label>
+            <select class="form-select" name="relation">
+              <option value="">Select...</option>
+              {% for r in ['Parent','Spouse','Sibling','Child','Friend','Colleague','Other'] %}
+              <option value="{{ r }}" {% if contact and contact.relation == r %}selected{% endif %}>{{ r }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Email (optional)</label>
+            <input type="email" class="form-control" name="email" value="{{ contact.email if contact and contact.email else '' }}">
+          </div>
+          <div class="mb-4">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="is_primary" id="isPrimary"
+                     {% if contact and contact.is_primary %}checked{% endif %}>
+              <label class="form-check-label fw-semibold" for="isPrimary">Set as Primary Contact</label>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-success w-100 fw-bold py-2">
+            <i class="bi bi-check-circle me-2"></i>{{ 'Update' if contact else 'Save' }} Contact
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

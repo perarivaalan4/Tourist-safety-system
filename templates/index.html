@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SAFORA — Smart Tourist Safety System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
+   <link rel="icon" type="image/png"
+          href="{{ url_for('static', filename='images/safora.png') }}">
+</head>
+
+<body>
+
+  <nav class="nav">
+    <div class="container">
+      <a href="{{ url_for('main.index') }}" class="brand"><span class="dot"></span> SAFORA </a>
+      <div class="nav-links">
+        <a href="{{ url_for('main.index') }}#journey">How it works</a>
+        <a href="{{ url_for('main.index') }}#features">Features</a>
+        <a href="{{ url_for('main.login') }}">Tourist login</a>
+        <a href="{{ url_for('main.login') }}">Authority login</a>
+        <a href="{{ url_for('main.register') }}" class="nav-cta">Get your Tourist ID</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="container hero-grid">
+      <div>
+        <span class="eyebrow">Digital Tourist Safety Platform</span>
+        <h1>Travel freely. Stay traceable only when it matters.</h1>
+        <p class="lead">SAFORA gives every registered tourist a verified Digital Tourist ID, live geo-fencing around
+          restricted zones, and a one-tap SOS that reaches local authorities with your exact location — while giving
+          officials a real-time view to respond faster.</p>
+        <div class="hero-actions">
+          <a href="{{ url_for('main.register') }}" class="btn btn-primary btn-lg">Register as a tourist</a>
+          <a href="{{ url_for('main.login') }}" class="btn btn-outline btn-lg">I'm an authority official</a>
+        </div>
+        <p class="hint" style="margin-top:18px;">Registration, login and location data are handled by the Flask backend.</p>
+      </div>
+      <div class="id-card-wrap">
+        <div class="id-card">
+          <div class="id-card-notch"></div>
+          <div class="id-card-top">
+            <span class="id-card-brand">Digital Tourist ID</span>
+            <span class="id-status"><span class="pulse"></span>Verified</span>
+          </div>
+          <div class="id-card-name">Aanya Sharma</div>
+          <div class="id-card-sub">Trip: Chennai → Mahabalipuram · 5 days</div>
+          <div class="id-card-row">
+            <div>
+              <div class="id-card-label">Tourist ID</div>
+              <div class="id-card-id">TID-7F3K-Q19X</div>
+            </div>
+            <div style="text-align:right;">
+              <div class="id-card-label">Valid Until</div>
+              <div class="id-card-id" style="font-size:.85rem;">14 Aug 2026</div>
+            </div>
+          </div>
+          <div class="id-barcode"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="section-tight" id="journey">
+    <div class="container">
+      <span class="eyebrow">The journey</span>
+      <h2 style="max-width:600px;">From sign-up to safe return, in five steps</h2>
+      <div class="journey" style="margin-top:36px;">
+        <div class="step">
+          <span class="step-num">01</span>
+          <h4>Register</h4>
+          <p>Create an account with your basic details and trip dates.</p>
+        </div>
+        <div class="step">
+          <span class="step-num">02</span>
+          <h4>Verify KYC</h4>
+          <p>Add Aadhaar / passport details and emergency contacts.</p>
+        </div>
+        <div class="step">
+          <span class="step-num">03</span>
+          <h4>Get your ID</h4>
+          <p>Receive a unique Digital Tourist ID for the length of your trip.</p>
+        </div>
+        <div class="step">
+          <span class="step-num">04</span>
+          <h4>Travel, monitored</h4>
+          <p>Your dashboard tracks your position against restricted zones.</p>
+        </div>
+        <div class="step">
+          <span class="step-num">05</span>
+          <h4>SOS if needed</h4>
+          <p>One tap alerts authorities with your live location instantly.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features"
+    style="background:var(--paper-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);">
+    <div class="container">
+      <span class="eyebrow">For tourists</span>
+      <h2 style="max-width:600px;">Everything you need to travel with a safety net</h2>
+      <div class="feature-grid" style="margin-top:32px;">
+        <div class="feature-card">
+          <div class="feature-icon">🪪</div>
+          <h4>Digital Tourist ID</h4>
+          <p>A unique, verifiable ID generated the moment your KYC is complete.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🧭</div>
+          <h4>Trip details</h4>
+          <p>Keep your itinerary, hotel and travel dates in one place.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📇</div>
+          <h4>Emergency contacts</h4>
+          <p>Save the people who should be reachable if something goes wrong.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🗺️</div>
+          <h4>Live location map</h4>
+          <p>See your position and nearby restricted zones on an interactive map.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📍</div>
+          <h4>Geo-fencing alerts</h4>
+          <p>Get warned the moment you approach a flagged or unsafe area.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🆘</div>
+          <h4>SOS &amp; live sharing</h4>
+          <p>One button sends your live location straight to the authority dashboard.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📝</div>
+          <h4>Incident reporting</h4>
+          <p>Report unsafe situations without needing to place a call.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🛡️</div>
+          <h4>Authority dashboard</h4>
+          <p>Officials see registered tourists, SOS alerts and reports in real time.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔐</div>
+          <h4>Private by default</h4>
+          <p>Your KYC data stays with your account until you choose to share it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-tight">
+    <div class="container"
+      style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:24px;">
+      <div>
+        <span class="eyebrow">For officials</span>
+        <h2 style="max-width:480px;margin-bottom:6px;">Run tourist safety operations from one dashboard</h2>
+        <p class="lead">Monitor registered tourists, respond to SOS alerts, and track incident reports as they come in.
+        </p>
+      </div>
+      <a href="{{ url_for('main.login') }}" class="btn btn-ink btn-lg">Open authority dashboard</a>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <span>© 2026 SAFORA — Smart Tourist Safety System.</span>
+      <span><a href="{{ url_for('main.register') }}">Register</a> &nbsp;·&nbsp; <a href="{{ url_for('main.login') }}">Tourist login</a> &nbsp;·&nbsp; <a
+          href="{{ url_for('main.login') }}">Authority login</a></span>
+    </div>
+  </footer>
+
+</body>
+
+</html>

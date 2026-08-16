@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Travel History{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-clock-history text-primary me-2"></i>Travel History</h1>
+    <p class="page-subtitle">Places you've explored</p>
+  </div>
+</div>
+<div class="card fade-in-up">
+  <div class="card-body p-0">
+    {% if history %}
+    <div class="timeline p-4">
+      {% for h in history %}
+      <div class="timeline-item fade-in-up">
+        <div class="d-flex align-items-center gap-3">
+          <img src="{{ url_for('main.uploaded_file', filename=h.place.image) if h.place.image and h.place.image != 'place_default.jpg' else 'https://picsum.photos/seed/'+h.place.name|urlencode+'/80/80' }}"
+               style="width:52px;height:52px;border-radius:12px;object-fit:cover;"
+               onerror="this.src='https://picsum.photos/seed/{{ h.place.id }}hist/80/80'" alt="">
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ h.place.name }}</div>
+            <div class="text-muted small"><i class="bi bi-geo me-1"></i>{{ h.place.address[:40] if h.place.address else 'India' }}</div>
+            <div class="text-muted small"><i class="bi bi-clock me-1"></i>{{ h.visited_at.strftime('%d %B %Y at %H:%M') }}</div>
+          </div>
+          <a href="{{ url_for('main.place_detail', place_id=h.place.id) }}" class="btn btn-outline-primary btn-sm">Visit Again</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-map fs-1 mb-3 d-block"></i>
+      <p>No travel history yet. Start exploring!</p>
+      <a href="{{ url_for('main.places') }}" class="btn btn-primary">Explore Places</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

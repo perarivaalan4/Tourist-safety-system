@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Emergency Contacts{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-telephone-forward-fill text-success me-2"></i>Emergency Contacts</h1>
+    <p class="page-subtitle">People to contact in case of an emergency</p>
+  </div>
+  <a href="{{ url_for('main.add_emergency_contact') }}" class="btn btn-success">
+    <i class="bi bi-person-plus me-1"></i> Add Contact
+  </a>
+</div>
+<div class="row g-3">
+  {% if contacts %}
+    {% for c in contacts %}
+    <div class="col-12 col-md-6 col-lg-4 fade-in-up">
+      <div class="card h-100 {% if c.is_primary %}border border-success{% endif %}">
+        {% if c.is_primary %}
+        <div class="card-header bg-success text-white py-1 small fw-semibold">
+          <i class="bi bi-star-fill me-1"></i>Primary Contact
+        </div>
+        {% endif %}
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="user-avatar bg-success text-white">{{ c.name[0].upper() }}</div>
+            <div>
+              <div class="fw-bold">{{ c.name }}</div>
+              <div class="text-muted small">{{ c.relation or 'Contact' }}</div>
+            </div>
+          </div>
+          <div class="mb-2 small"><i class="bi bi-telephone me-2 text-success"></i>{{ c.phone }}</div>
+          {% if c.email %}<div class="mb-3 small"><i class="bi bi-envelope me-2 text-primary"></i>{{ c.email }}</div>{% endif %}
+          <div class="d-flex gap-2 mt-auto">
+            <a href="tel:{{ c.phone }}" class="btn btn-success btn-sm flex-grow-1">
+              <i class="bi bi-telephone me-1"></i>Call
+            </a>
+            <a href="{{ url_for('main.edit_emergency_contact', cid=c.id) }}" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <form method="POST" action="{{ url_for('main.delete_emergency_contact', cid=c.id) }}" class="d-inline">
+              <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Delete contact?')">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+  <div class="col-12">
+    <div class="card text-center py-5">
+      <div class="card-body">
+        <i class="bi bi-person-x fs-1 text-muted mb-3 d-block"></i>
+        <h5 class="text-muted">No emergency contacts added</h5>
+        <p class="text-muted small">Add contacts who should be notified in case of emergency.</p>
+        <a href="{{ url_for('main.add_emergency_contact') }}" class="btn btn-success">
+          <i class="bi bi-person-plus me-1"></i> Add First Contact
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

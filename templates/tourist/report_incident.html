@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Report Incident{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Report an Incident</h1>
+    <p class="page-subtitle">Help keep tourists safe by reporting incidents</p>
+  </div>
+  <a href="{{ url_for('main.incidents') }}" class="btn btn-outline-secondary">← My Reports</a>
+</div>
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="card fade-in-up">
+      <div class="card-body p-4">
+        <form method="POST" enctype="multipart/form-data" novalidate>
+          <input type="hidden" name="latitude" id="incLat">
+          <input type="hidden" name="longitude" id="incLng">
+          <div class="mb-4">
+            <label class="form-label">Incident Type *</label>
+            <div class="row g-2">
+              {% for itype, icon, color in [
+                ('Accident','car-crash','danger'),
+                ('Theft','bag-x','warning'),
+                ('Scam','person-x','secondary'),
+                ('Medical Emergency','heart-pulse','success'),
+                ('Lost Item','search','info')
+              ] %}
+              <div class="col-6 col-md-4">
+                <input type="radio" class="btn-check" name="incident_type" id="type_{{ itype }}" value="{{ itype }}" required>
+                <label class="btn btn-outline-{{ color }} w-100" for="type_{{ itype }}">
+                  <i class="bi bi-{{ icon }} d-block fs-3 mb-1"></i>
+                  <small>{{ itype }}</small>
+                </label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Description *</label>
+            <textarea class="form-control" name="description" rows="4"
+                      placeholder="Describe what happened in detail..." required></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Photo Evidence (optional)</label>
+            <input type="file" class="form-control" name="photo" accept="image/*">
+            <small class="text-muted">Upload photo of the incident (JPG, PNG, max 16MB)</small>
+          </div>
+          <div class="mb-4 p-3 rounded-3 d-flex align-items-center gap-3" style="background:#f0f7ff;">
+            <i class="bi bi-geo-alt-fill text-primary fs-4"></i>
+            <div class="flex-grow-1">
+              <div class="fw-semibold small">GPS Location</div>
+              <div class="text-muted small" id="incLocStatus">Fetching your location...</div>
+            </div>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="fillGPS('incLat','incLng')">
+              <i class="bi bi-crosshair me-1"></i>Re-fetch
+            </button>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-warning fw-bold flex-grow-1 py-2">
+              <i class="bi bi-send-fill me-2"></i>Submit Incident Report
+            </button>
+            <a href="{{ url_for('main.incidents') }}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+navigator.geolocation && navigator.geolocation.getCurrentPosition(pos => {
+  document.getElementById('incLat').value = pos.coords.latitude;
+  document.getElementById('incLng').value = pos.coords.longitude;
+  document.getElementById('incLocStatus').innerHTML =
+    `<i class="bi bi-check-circle-fill text-success me-1"></i>${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+}, () => {
+  document.getElementById('incLocStatus').textContent = '⚠️ Could not get GPS. Please enable location.';
+});
+</script>
+{% endblock %}

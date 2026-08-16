@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if zone else 'Add' }} Danger Zone{% endblock %}
+{% block head %}<style>#zoneMap{height:350px;}</style>{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title">{{ 'Edit' if zone else 'Add' }} Danger Zone</h1>
+  </div>
+  <a href="{{ url_for('main.admin_danger_zones') }}" class="btn btn-outline-secondary">← Back</a>
+</div>
+<div class="row g-4">
+  <div class="col-12 col-lg-6">
+    <div class="card fade-in-up">
+      <div class="card-body p-4">
+        <form method="POST" novalidate>
+          <div class="mb-3">
+            <label class="form-label">Zone Name *</label>
+            <input type="text" class="form-control" name="name" value="{{ zone.name if zone else '' }}" required placeholder="e.g. High Crime Area - Zone A">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Description</label>
+            <textarea class="form-control" name="description" rows="2" placeholder="Why is this area dangerous?">{{ zone.description if zone else '' }}</textarea>
+          </div>
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label">Latitude *</label>
+              <input type="number" step="any" class="form-control" name="latitude" id="zoneLat"
+                     value="{{ zone.latitude if zone else '' }}" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label">Longitude *</label>
+              <input type="number" step="any" class="form-control" name="longitude" id="zoneLng"
+                     value="{{ zone.longitude if zone else '' }}" required>
+            </div>
+          </div>
+          <div class="my-2">
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="fillGPS('zoneLat','zoneLng')">
+              <i class="bi bi-crosshair me-1"></i> Use My Location
+            </button>
+            <small class="text-muted ms-2">or click on the map →</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Radius (meters)</label>
+            <input type="number" class="form-control" name="radius"
+                   value="{{ zone.radius|int if zone else 500 }}" min="100" max="10000">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Risk Level</label>
+            <select class="form-select" name="risk_level">
+              {% for level in ['low','medium','high'] %}
+              <option value="{{ level }}" {{ 'selected' if zone and zone.risk_level == level else '' }}>
+                {{ level|capitalize }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-4">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="is_active" id="isActive"
+                     {{ 'checked' if not zone or zone.is_active else '' }}>
+              <label class="form-check-label fw-semibold" for="isActive">Active Zone</label>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-danger w-100 fw-bold py-2">
+            <i class="bi bi-check-circle me-2"></i>{{ 'Update Zone' if zone else 'Create Danger Zone' }}
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-6">
+    <div class="card fade-in-up">
+      <div class="card-header bg-white fw-semibold small">
+        <i class="bi bi-map text-danger me-2"></i>Click on map to set location
+      </div>
+      <div id="zoneMap"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+function initMap() {
+  const initLat = {{ zone.latitude if zone else 20.5937 }};
+  const initLng = {{ zone.longitude if zone else 78.9629 }};
+  const map = new google.maps.Map(document.getElementById('zoneMap'), {
+    center: { lat: initLat, lng: initLng }, zoom: {{ 13 if zone else 5 }},
+    mapTypeControl: false
+  });
+  let marker = null;
+  {% if zone %}
+  marker = new google.maps.Marker({ position: {lat: initLat, lng: initLng}, map });
+  new google.maps.Circle({ map, center:{lat:initLat,lng:initLng},
+    radius:{{ zone.radius }}, fillColor:'#dc3545', fillOpacity:0.25, strokeColor:'#dc3545', strokeWeight:2 });
+  {% endif %}
+
+  map.addListener('click', e => {
+    const lat = e.latLng.lat(), lng = e.latLng.lng();
+    document.getElementById('zoneLat').value = lat.toFixed(6);
+    document.getElementById('zoneLng').value = lng.toFixed(6);
+    if (marker) marker.setMap(null);
+    marker = new google.maps.Marker({ position: {lat, lng}, map, animation: google.maps.Animation.DROP });
+    showToast(`Location set: ${lat.toFixed(4)}, ${lng.toFixed(4)}`, 'success');
+  });
+}
+const script = document.createElement('script');
+script.src = `https://maps.googleapis.com/maps/api/js?key={{ api_key }}&callback=initMap`;
+script.async = true;
+document.head.appendChild(script);
+</script>
+{% endblock %}
