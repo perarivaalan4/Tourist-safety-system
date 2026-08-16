@@ -5,7 +5,7 @@
 
 ## 📋 Overview
 
-A production-quality, full-stack Flask web application for monitoring tourist safety, managing incidents, and providing real-time emergency response — built for the Smart India Hackathon 2025.
+A production-quality, full-stack Flask web application for monitoring tourist safety, managing incidents, and providing real-time emergency response — built for the Smart India Hackathon 2025..
 
 ---
 
