@@ -1,31 +1,177 @@
-from flask_sqlalchemy import SQLAlchemy
-from flask_login import UserMixin
-from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
+import re
 
-db = SQLAlchemy()
+import mongoengine
+from flask import abort
+from flask_login import UserMixin
+from mongoengine import BooleanField, DateTimeField, Document, FloatField, IntField
+from mongoengine import StringField
+from pymongo import ReturnDocument
+from werkzeug.security import check_password_hash, generate_password_hash
 
-class User(UserMixin, db.Model):
-    __tablename__ = 'users'
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
-    phone = db.Column(db.String(20))
-    password_hash = db.Column(db.String(256), nullable=False)
-    role = db.Column(db.String(10), default='tourist')  # 'tourist' or 'admin'
-    is_active_user = db.Column(db.Boolean, default=True)
-    profile_pic = db.Column(db.String(255), default='default.png')
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    last_seen = db.Column(db.DateTime, default=datetime.utcnow)
 
-    locations = db.relationship('LiveLocation', backref='user', lazy=True, cascade='all, delete-orphan')
-    sos_alerts = db.relationship('SOSAlert', foreign_keys='SOSAlert.user_id', backref='user', lazy=True, cascade='all, delete-orphan')
-    incidents = db.relationship('Incident', backref='user', lazy=True, cascade='all, delete-orphan')
-    reviews = db.relationship('Review', backref='user', lazy=True, cascade='all, delete-orphan')
-    emergency_contacts = db.relationship('EmergencyContact', backref='user', lazy=True, cascade='all, delete-orphan')
-    favourites = db.relationship('Favourite', backref='user', lazy=True, cascade='all, delete-orphan')
-    travel_history = db.relationship('TravelHistory', backref='user', lazy=True, cascade='all, delete-orphan')
-    notifications = db.relationship('Notification', backref='user', lazy=True, cascade='all, delete-orphan')
+class QueryProxy:
+    def __init__(self, model, queryset=None):
+        self.model = model
+        self.queryset = queryset if queryset is not None else model.objects
+
+    def filter_by(self, **criteria):
+        return QueryProxy(self.model, self.queryset.filter(**criteria))
+
+    def search(self, value, *fields):
+        expression = re.escape(value)
+        conditions = [
+            {field: {"$regex": expression, "$options": "i"}}
+            for field in fields
+        ]
+        return QueryProxy(
+            self.model,
+            self.model.objects(__raw__={"$or": conditions}),
+        )
+
+    def order_by(self, field):
+        return QueryProxy(self.model, self.queryset.order_by(field))
+
+    def limit(self, count):
+        return QueryProxy(self.model, self.queryset.limit(count))
+
+    def all(self):
+        return list(self.queryset)
+
+    def first(self):
+        return self.queryset.first()
+
+    def count(self):
+        return self.queryset.count()
+
+    def get_or_404(self, identifier):
+        item = self.model.objects(id=identifier).first()
+        if item is None:
+            abort(404)
+        return item
+
+
+class QueryManager:
+    def __get__(self, instance, owner):
+        return QueryProxy(owner)
+
+
+class MongoSession:
+    def add(self, document):
+        document.save()
+
+    def add_all(self, documents):
+        for document in documents:
+            document.save()
+
+    def delete(self, document):
+        model_name = document.__class__.__name__
+        if model_name == "User":
+            for child in (
+                LiveLocation, SOSAlert, Incident, EmergencyContact, Review,
+                Favourite, TravelHistory, Notification,
+            ):
+                child.objects(user_id=document.id).delete()
+        elif model_name == "TouristPlace":
+            for child in (Review, Favourite, TravelHistory):
+                child.objects(place_id=document.id).delete()
+        document.delete()
+
+    def commit(self):
+        # MongoDB writes are persisted by save/delete rather than a later commit.
+        return None
+
+
+class MongoDatabase:
+    def __init__(self):
+        self.session = MongoSession()
+
+    def init_app(self, app):
+        uri = app.config.get("MONGODB_URI")
+        if not uri:
+            raise RuntimeError(
+                "MONGODB_URI is required. Set it in the environment or .env file."
+            )
+        mongoengine.connect(
+            db=app.config["MONGODB_DB"],
+            host=uri,
+            alias="default",
+            serverSelectionTimeoutMS=app.config.get(
+                "MONGODB_SERVER_SELECTION_TIMEOUT_MS", 5000
+            ),
+        )
+
+    def create_all(self):
+        for model in DOCUMENT_MODELS:
+            model.ensure_indexes()
+
+
+db = MongoDatabase()
+
+
+class BaseDocument(Document):
+    id = IntField(primary_key=True)
+    query = QueryManager()
+
+    meta = {"abstract": True}
+
+    def save(self, *args, **kwargs):
+        if self.id is None:
+            collection = mongoengine.get_db().get_collection("_sequences")
+            sequence = collection.find_one_and_update(
+                {"_id": self._get_collection_name()},
+                {"$inc": {"value": 1}},
+                upsert=True,
+                return_document=ReturnDocument.AFTER,
+            )
+            self.id = sequence["value"]
+        return super().save(*args, **kwargs)
+
+
+class User(UserMixin, BaseDocument):
+    meta = {"collection": "users"}
+
+    name = StringField(required=True, max_length=100)
+    email = StringField(required=True, unique=True, max_length=120)
+    phone = StringField(max_length=20)
+    password_hash = StringField(required=True, max_length=256)
+    role = StringField(default="tourist", max_length=10)
+    is_active_user = BooleanField(default=True)
+    profile_pic = StringField(default="default.png", max_length=255)
+    created_at = DateTimeField(default=datetime.utcnow)
+    last_seen = DateTimeField(default=datetime.utcnow)
+
+    @property
+    def locations(self):
+        return LiveLocation.objects(user_id=self.id)
+
+    @property
+    def sos_alerts(self):
+        return SOSAlert.objects(user_id=self.id)
+
+    @property
+    def incidents(self):
+        return Incident.objects(user_id=self.id)
+
+    @property
+    def reviews(self):
+        return Review.objects(user_id=self.id)
+
+    @property
+    def emergency_contacts(self):
+        return EmergencyContact.objects(user_id=self.id)
+
+    @property
+    def favourites(self):
+        return Favourite.objects(user_id=self.id)
+
+    @property
+    def travel_history(self):
+        return TravelHistory.objects(user_id=self.id)
+
+    @property
+    def notifications(self):
+        return Notification.objects(user_id=self.id)
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -34,131 +180,176 @@ class User(UserMixin, db.Model):
         return check_password_hash(self.password_hash, password)
 
     def __repr__(self):
-        return f'<User {self.email}>'
+        return f"<User {self.email}>"
 
 
-class TouristPlace(db.Model):
-    __tablename__ = 'tourist_places'
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(200), nullable=False)
-    description = db.Column(db.Text)
-    category = db.Column(db.String(50))  # Heritage, Nature, Beach, etc.
-    address = db.Column(db.String(300))
-    latitude = db.Column(db.Float)
-    longitude = db.Column(db.Float)
-    image = db.Column(db.String(255), default='place_default.jpg')
-    safety_score = db.Column(db.Float, default=85.0)
-    entry_fee = db.Column(db.String(50), default='Free')
-    timing = db.Column(db.String(100))
-    contact = db.Column(db.String(50))
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+class TouristPlace(BaseDocument):
+    meta = {"collection": "tourist_places"}
 
-    reviews = db.relationship('Review', backref='place', lazy=True, cascade='all, delete-orphan')
-    favourites = db.relationship('Favourite', backref='place', lazy=True, cascade='all, delete-orphan')
-    travel_history = db.relationship('TravelHistory', backref='place', lazy=True, cascade='all, delete-orphan')
+    name = StringField(required=True, max_length=200)
+    description = StringField()
+    category = StringField(max_length=50)
+    address = StringField(max_length=300)
+    latitude = FloatField()
+    longitude = FloatField()
+    image = StringField(default="place_default.jpg", max_length=255)
+    safety_score = FloatField(default=85.0)
+    entry_fee = StringField(default="Free", max_length=50)
+    timing = StringField(max_length=100)
+    contact = StringField(max_length=50)
+    created_at = DateTimeField(default=datetime.utcnow)
+
+    @property
+    def reviews(self):
+        return Review.objects(place_id=self.id)
+
+    @property
+    def favourites(self):
+        return Favourite.objects(place_id=self.id)
+
+    @property
+    def travel_history(self):
+        return TravelHistory.objects(place_id=self.id)
 
     def avg_rating(self):
-        if not self.reviews:
+        ratings = [review.rating for review in self.reviews]
+        if not ratings:
             return 0
-        return round(sum(r.rating for r in self.reviews) / len(self.reviews), 1)
+        return round(sum(ratings) / len(ratings), 1)
 
 
-class LiveLocation(db.Model):
-    __tablename__ = 'live_locations'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    latitude = db.Column(db.Float, nullable=False)
-    longitude = db.Column(db.Float, nullable=False)
-    accuracy = db.Column(db.Float)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+class LiveLocation(BaseDocument):
+    meta = {"collection": "live_locations"}
+
+    user_id = IntField(required=True)
+    latitude = FloatField(required=True)
+    longitude = FloatField(required=True)
+    accuracy = FloatField()
+    timestamp = DateTimeField(default=datetime.utcnow)
+
+    @property
+    def user(self):
+        return User.objects(id=self.user_id).first()
 
 
-class SOSAlert(db.Model):
-    __tablename__ = 'sos_alerts'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    latitude = db.Column(db.Float)
-    longitude = db.Column(db.Float)
-    message = db.Column(db.Text, default='Emergency SOS Alert!')
-    status = db.Column(db.String(20), default='active')  # active, resolved
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    resolved_at = db.Column(db.DateTime)
-    resolved_by = db.Column(db.Integer, db.ForeignKey('users.id'))
+class SOSAlert(BaseDocument):
+    meta = {"collection": "sos_alerts"}
+
+    user_id = IntField(required=True)
+    latitude = FloatField()
+    longitude = FloatField()
+    message = StringField(default="Emergency SOS Alert!")
+    status = StringField(default="active", max_length=20)
+    created_at = DateTimeField(default=datetime.utcnow)
+    resolved_at = DateTimeField()
+    resolved_by = IntField()
+
+    @property
+    def user(self):
+        return User.objects(id=self.user_id).first()
 
 
-class Incident(db.Model):
-    __tablename__ = 'incidents'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    incident_type = db.Column(db.String(50))  # Accident, Theft, Scam, Medical, Lost Item
-    description = db.Column(db.Text)
-    latitude = db.Column(db.Float)
-    longitude = db.Column(db.Float)
-    photo = db.Column(db.String(255))
-    status = db.Column(db.String(20), default='pending')  # pending, resolved, rejected
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow)
-    admin_note = db.Column(db.Text)
+class Incident(BaseDocument):
+    meta = {"collection": "incidents"}
+
+    user_id = IntField(required=True)
+    incident_type = StringField(max_length=50)
+    description = StringField()
+    latitude = FloatField()
+    longitude = FloatField()
+    photo = StringField(max_length=255)
+    status = StringField(default="pending", max_length=20)
+    created_at = DateTimeField(default=datetime.utcnow)
+    updated_at = DateTimeField(default=datetime.utcnow)
+    admin_note = StringField()
+
+    @property
+    def user(self):
+        return User.objects(id=self.user_id).first()
 
 
-class DangerZone(db.Model):
-    __tablename__ = 'danger_zones'
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(200), nullable=False)
-    description = db.Column(db.Text)
-    latitude = db.Column(db.Float, nullable=False)
-    longitude = db.Column(db.Float, nullable=False)
-    radius = db.Column(db.Float, default=500)  # meters
-    risk_level = db.Column(db.String(20), default='medium')  # low, medium, high
-    is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+class DangerZone(BaseDocument):
+    meta = {"collection": "danger_zones"}
+
+    name = StringField(required=True, max_length=200)
+    description = StringField()
+    latitude = FloatField(required=True)
+    longitude = FloatField(required=True)
+    radius = FloatField(default=500)
+    risk_level = StringField(default="medium", max_length=20)
+    is_active = BooleanField(default=True)
+    created_at = DateTimeField(default=datetime.utcnow)
 
 
-class EmergencyContact(db.Model):
-    __tablename__ = 'emergency_contacts'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    name = db.Column(db.String(100), nullable=False)
-    phone = db.Column(db.String(20), nullable=False)
-    relation = db.Column(db.String(50))
-    email = db.Column(db.String(120))
-    is_primary = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+class EmergencyContact(BaseDocument):
+    meta = {"collection": "emergency_contacts"}
+
+    user_id = IntField(required=True)
+    name = StringField(required=True, max_length=100)
+    phone = StringField(required=True, max_length=20)
+    relation = StringField(max_length=50)
+    email = StringField(max_length=120)
+    is_primary = BooleanField(default=False)
+    created_at = DateTimeField(default=datetime.utcnow)
 
 
-class Review(db.Model):
-    __tablename__ = 'reviews'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    place_id = db.Column(db.Integer, db.ForeignKey('tourist_places.id'), nullable=False)
-    rating = db.Column(db.Integer, nullable=False)  # 1-5
-    comment = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+class Review(BaseDocument):
+    meta = {"collection": "reviews"}
+
+    user_id = IntField(required=True)
+    place_id = IntField(required=True)
+    rating = IntField(required=True)
+    comment = StringField()
+    created_at = DateTimeField(default=datetime.utcnow)
+
+    @property
+    def user(self):
+        return User.objects(id=self.user_id).first()
+
+    @property
+    def place(self):
+        return TouristPlace.objects(id=self.place_id).first()
 
 
-class Favourite(db.Model):
-    __tablename__ = 'favourites'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    place_id = db.Column(db.Integer, db.ForeignKey('tourist_places.id'), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    __table_args__ = (db.UniqueConstraint('user_id', 'place_id'),)
+class Favourite(BaseDocument):
+    meta = {
+        "collection": "favourites",
+        "indexes": [{"fields": ["user_id", "place_id"], "unique": True}],
+    }
+
+    user_id = IntField(required=True)
+    place_id = IntField(required=True)
+    created_at = DateTimeField(default=datetime.utcnow)
+
+    @property
+    def place(self):
+        return TouristPlace.objects(id=self.place_id).first()
 
 
-class TravelHistory(db.Model):
-    __tablename__ = 'travel_history'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    place_id = db.Column(db.Integer, db.ForeignKey('tourist_places.id'), nullable=False)
-    visited_at = db.Column(db.DateTime, default=datetime.utcnow)
+class TravelHistory(BaseDocument):
+    meta = {"collection": "travel_history"}
+
+    user_id = IntField(required=True)
+    place_id = IntField(required=True)
+    visited_at = DateTimeField(default=datetime.utcnow)
+
+    @property
+    def place(self):
+        return TouristPlace.objects(id=self.place_id).first()
 
 
-class Notification(db.Model):
-    __tablename__ = 'notifications'
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    title = db.Column(db.String(200), nullable=False)
-    message = db.Column(db.Text)
-    notif_type = db.Column(db.String(30), default='info')  # info, warning, danger, success
-    is_read = db.Column(db.Boolean, default=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+class Notification(BaseDocument):
+    meta = {"collection": "notifications"}
+
+    user_id = IntField(required=True)
+    title = StringField(required=True, max_length=200)
+    message = StringField()
+    notif_type = StringField(default="info", max_length=30)
+    is_read = BooleanField(default=False)
+    created_at = DateTimeField(default=datetime.utcnow)
+
+
+DOCUMENT_MODELS = (
+    User, TouristPlace, LiveLocation, SOSAlert, Incident, DangerZone,
+    EmergencyContact, Review, Favourite, TravelHistory, Notification,
+)

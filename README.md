@@ -15,12 +15,19 @@ A production-quality, full-stack Flask web application for monitoring tourist sa
 # 1. Install dependencies
 pip install -r requirements.txt
 
-# 2. Run the app
+# 2. Configure .env with MONGODB_URI, MONGODB_DB, and SECRET_KEY.
+# Keep .env private; never commit database credentials.
+
+# 3. Run the app
 python app.py
 
-# 3. Open browser
+# 4. Open browser
 http://127.0.0.1:5000
 ```
+
+The application stores its records in the MongoDB database named by
+`MONGODB_DB` (defaults to `tourist_safety`). The nearby-services cache remains
+local SQLite.
 
 ---
 
@@ -89,10 +96,9 @@ http://127.0.0.1:5000
 tourist_safety/
 ├── app.py              # Flask app factory + seed data
 ├── config.py           # Configuration settings
-├── models.py           # SQLAlchemy database models
+├── models.py           # MongoDB document models
 ├── routes.py           # All Flask routes/views
 ├── requirements.txt    # Python dependencies
-├── database.db         # SQLite database (auto-created)
 ├── uploads/            # Uploaded images
 ├── templates/
 │   ├── base.html       # Base layout with sidebar + navbar
@@ -128,8 +134,8 @@ tourist_safety/
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Python 3, Flask, Flask-SQLAlchemy, Flask-Login |
-| Database | SQLite (auto-created) |
+| Backend | Python 3, Flask, MongoEngine, Flask-Login |
+| Database | MongoDB (MongoDB Atlas supported) |
 | Frontend | HTML5, CSS3, Bootstrap 5, Bootstrap Icons |
 | Maps | Google Maps JavaScript API |
 | Charts | Chart.js 4 |

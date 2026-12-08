@@ -13,6 +13,7 @@ import os
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -63,7 +64,7 @@ def _cache_key(lat: float, lon: float, radius: int) -> str:
 
 
 def _read_cache(key):
-    with _connect() as connection:
+    with closing(_connect()) as connection:
         row = connection.execute(
             "SELECT payload, fetched_at FROM nearby_services_cache WHERE cache_key = ?",
             (key,),
@@ -78,7 +79,7 @@ def _read_cache(key):
 
 def _write_cache(key, elements):
     payload = json.dumps(elements, separators=(",", ":"))
-    with _connect() as connection:
+    with closing(_connect()) as connection:
         connection.execute(
             """INSERT INTO nearby_services_cache(cache_key, payload, fetched_at)
                VALUES (?, ?, ?)
@@ -86,6 +87,7 @@ def _write_cache(key, elements):
                  payload=excluded.payload, fetched_at=excluded.fetched_at""",
             (key, payload, int(time.time())),
         )
+        connection.commit()
 
 
 def _build_query(lat: float, lon: float, radius: int) -> str:

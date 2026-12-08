@@ -32,7 +32,10 @@ def create_app():
 
     @login_manager.user_loader
     def load_user(user_id):
-        return User.query.get(int(user_id))
+        try:
+            return User.objects(id=int(user_id)).first()
+        except (TypeError, ValueError):
+            return None
 
     app.register_blueprint(main)
 
@@ -54,7 +57,6 @@ def create_app():
 
 def seed_data():
     from models import User, TouristPlace, DangerZone
-    from werkzeug.security import generate_password_hash
 
     # Admin
     if not User.query.filter_by(email='admin@tourism.gov.in').first():

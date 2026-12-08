@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_user, logout_user, login_required, current_user
 from models import db, User, TouristPlace, LiveLocation, SOSAlert, Incident, DangerZone, EmergencyContact, Review, Favourite, TravelHistory, Notification
 from datetime import datetime
+from collections import Counter
 from functools import wraps
 import os, csv, io, math, json, urllib.parse, urllib.request, urllib.error
 from werkzeug.utils import secure_filename
@@ -103,8 +104,8 @@ def logout():
 @login_required
 def tourist_dashboard():
     places = TouristPlace.query.limit(6).all()
-    recent_incidents = Incident.query.filter_by(user_id=current_user.id).order_by(Incident.created_at.desc()).limit(5).all()
-    notifications = Notification.query.filter_by(user_id=current_user.id, is_read=False).order_by(Notification.created_at.desc()).limit(5).all()
+    recent_incidents = Incident.query.filter_by(user_id=current_user.id).order_by('-created_at').limit(5).all()
+    notifications = Notification.query.filter_by(user_id=current_user.id, is_read=False).order_by('-created_at').limit(5).all()
     fav_count = Favourite.query.filter_by(user_id=current_user.id).count()
     history_count = TravelHistory.query.filter_by(user_id=current_user.id).count()
     return render_template('tourist/dashboard.html', places=places,
@@ -120,20 +121,20 @@ def places():
     cat = request.args.get('category','')
     query = TouristPlace.query
     if q:
-        query = query.filter(TouristPlace.name.ilike(f'%{q}%') | TouristPlace.address.ilike(f'%{q}%'))
+        query = query.search(q, 'name', 'address')
     if cat:
         query = query.filter_by(category=cat)
     places = query.all()
-    categories = db.session.query(TouristPlace.category).distinct().all()
+    categories = sorted(category for category in TouristPlace.objects.distinct('category') if category)
     fav_ids = [f.place_id for f in Favourite.query.filter_by(user_id=current_user.id).all()]
-    return render_template('tourist/places.html', places=places, categories=[c[0] for c in categories],
+    return render_template('tourist/places.html', places=places, categories=categories,
                            fav_ids=fav_ids, q=q, cat=cat)
 
 @main.route('/places/<int:place_id>')
 @login_required
 def place_detail(place_id):
     place = TouristPlace.query.get_or_404(place_id)
-    reviews = Review.query.filter_by(place_id=place_id).order_by(Review.created_at.desc()).all()
+    reviews = Review.query.filter_by(place_id=place_id).order_by('-created_at').all()
     is_fav = Favourite.query.filter_by(user_id=current_user.id, place_id=place_id).first() is not None
     user_review = Review.query.filter_by(user_id=current_user.id, place_id=place_id).first()
     # log travel history
@@ -202,7 +203,7 @@ def favourites():
 @main.route('/travel-history')
 @login_required
 def travel_history():
-    history = TravelHistory.query.filter_by(user_id=current_user.id).order_by(TravelHistory.visited_at.desc()).all()
+    history = TravelHistory.query.filter_by(user_id=current_user.id).order_by('-visited_at').all()
     return render_template('tourist/travel_history.html', history=history)
 
 # ─── Maps ────────────────────────────────────────────────────────────────────
@@ -237,7 +238,7 @@ def sos():
         db.session.commit()
         flash('SOS Alert sent! Help is on the way.', 'success')
         return redirect(url_for('main.sos'))
-    my_sos = SOSAlert.query.filter_by(user_id=current_user.id).order_by(SOSAlert.created_at.desc()).all()
+    my_sos = SOSAlert.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
     return render_template('tourist/sos.html', my_sos=my_sos)
 
 @main.route('/sos/quick', methods=['POST'])
@@ -259,7 +260,7 @@ def quick_sos():
 @main.route('/incidents')
 @login_required
 def incidents():
-    my_incidents = Incident.query.filter_by(user_id=current_user.id).order_by(Incident.created_at.desc()).all()
+    my_incidents = Incident.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
     return render_template('tourist/incidents.html', incidents=my_incidents)
 
 @main.route('/incidents/report', methods=['GET','POST'])
@@ -342,7 +343,7 @@ def delete_emergency_contact(cid):
 @main.route('/notifications')
 @login_required
 def notifications():
-    notifs = Notification.query.filter_by(user_id=current_user.id).order_by(Notification.created_at.desc()).all()
+    notifs = Notification.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
     for n in notifs:
         n.is_read = True
     db.session.commit()
@@ -560,8 +561,8 @@ def admin_dashboard():
     total_places = TouristPlace.query.count()
     total_incidents = Incident.query.count()
     active_sos = SOSAlert.query.filter_by(status='active').count()
-    recent_sos = SOSAlert.query.order_by(SOSAlert.created_at.desc()).limit(5).all()
-    recent_incidents = Incident.query.order_by(Incident.created_at.desc()).limit(5).all()
+    recent_sos = SOSAlert.query.order_by('-created_at').limit(5).all()
+    recent_incidents = Incident.query.order_by('-created_at').limit(5).all()
     pending_incidents = Incident.query.filter_by(status='pending').count()
     return render_template('admin/dashboard.html',
                            total_tourists=total_tourists, active_tourists=active_tourists,
@@ -601,7 +602,7 @@ def delete_tourist(uid):
 @admin_required
 def tourist_location(uid):
     u = User.query.get_or_404(uid)
-    loc = LiveLocation.query.filter_by(user_id=uid).order_by(LiveLocation.timestamp.desc()).first()
+    loc = LiveLocation.query.filter_by(user_id=uid).order_by('-timestamp').first()
     return jsonify({
         'name': u.name, 'email': u.email,
         'lat': loc.latitude if loc else None,
@@ -686,7 +687,7 @@ def admin_incidents():
     query = Incident.query
     if status_filter:
         query = query.filter_by(status=status_filter)
-    incidents = query.order_by(Incident.created_at.desc()).all()
+    incidents = query.order_by('-created_at').all()
     return render_template('admin/incidents.html', incidents=incidents, status_filter=status_filter)
 
 @main.route('/admin/incidents/<int:iid>/update', methods=['POST'])
@@ -708,7 +709,7 @@ def update_incident(iid):
 @login_required
 @admin_required
 def admin_sos():
-    sos_alerts = SOSAlert.query.order_by(SOSAlert.created_at.desc()).all()
+    sos_alerts = SOSAlert.query.order_by('-created_at').all()
     return render_template('admin/sos.html', sos_alerts=sos_alerts)
 
 @main.route('/admin/sos/<int:sid>/resolve', methods=['POST'])
@@ -790,7 +791,7 @@ def admin_live_map():
     tourists = User.query.filter_by(role='tourist').all()
     tourist_data = []
     for t in tourists:
-        loc = LiveLocation.query.filter_by(user_id=t.id).order_by(LiveLocation.timestamp.desc()).first()
+        loc = LiveLocation.query.filter_by(user_id=t.id).order_by('-timestamp').first()
         tourist_data.append({
             'id': t.id, 'name': t.name, 'email': t.email,
             'lat': loc.latitude if loc else None,
@@ -806,26 +807,35 @@ def admin_live_map():
 @login_required
 @admin_required
 def admin_analytics():
-    from sqlalchemy import func
-    # Monthly tourists (by registration)
-    tourists_by_month = db.session.query(
-        func.strftime('%Y-%m', User.created_at).label('month'),
-        func.count(User.id).label('count')
-    ).filter_by(role='tourist').group_by('month').order_by('month').all()
+    tourist_months = Counter(
+        user.created_at.strftime('%Y-%m')
+        for user in User.query.filter_by(role='tourist').all()
+        if user.created_at
+    )
+    tourists_by_month = sorted(tourist_months.items())
 
-    incidents_by_type = db.session.query(
-        Incident.incident_type, func.count(Incident.id)
-    ).group_by(Incident.incident_type).all()
+    incidents_by_type = sorted(Counter(
+        incident.incident_type
+        for incident in Incident.query.all()
+    ).items(), key=lambda item: str(item[0]))
 
-    sos_by_month = db.session.query(
-        func.strftime('%Y-%m', SOSAlert.created_at).label('month'),
-        func.count(SOSAlert.id).label('count')
-    ).group_by('month').order_by('month').all()
+    sos_months = Counter(
+        alert.created_at.strftime('%Y-%m')
+        for alert in SOSAlert.query.all()
+        if alert.created_at
+    )
+    sos_by_month = sorted(sos_months.items())
 
-    popular_places = db.session.query(
-        TouristPlace.name, func.count(TravelHistory.id).label('visits')
-    ).join(TravelHistory, TravelHistory.place_id == TouristPlace.id
-    ).group_by(TouristPlace.id).order_by(func.count(TravelHistory.id).desc()).limit(5).all()
+    visits_by_place = Counter(item.place_id for item in TravelHistory.query.all())
+    popular_places = sorted(
+        (
+            (place.name, visits)
+            for place_id, visits in visits_by_place.items()
+            if (place := TouristPlace.objects(id=place_id).first()) is not None
+        ),
+        key=lambda item: item[1],
+        reverse=True,
+    )[:5]
 
     return render_template('admin/analytics.html',
                            tourists_by_month=tourists_by_month,
@@ -855,7 +865,7 @@ def report_incidents_pdf():
     elements = [Paragraph("Incident Report - Smart Tourist Safety", styles['Title']),
                 Spacer(1, 0.2*inch)]
     data = [['ID','Tourist','Type','Status','Location','Date']]
-    for i in Incident.query.order_by(Incident.created_at.desc()).all():
+    for i in Incident.query.order_by('-created_at').all():
         data.append([str(i.id), i.user.name, i.incident_type or '', i.status,
                      f"{i.latitude:.4f},{i.longitude:.4f}" if i.latitude else 'N/A',
                      i.created_at.strftime('%Y-%m-%d %H:%M')])
@@ -895,7 +905,7 @@ def report_sos_csv():
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(['ID','Tourist','Latitude','Longitude','Message','Status','Created','Resolved'])
-    for s in SOSAlert.query.order_by(SOSAlert.created_at.desc()).all():
+    for s in SOSAlert.query.order_by('-created_at').all():
         w.writerow([s.id, s.user.name, s.latitude or '', s.longitude or '',
                     s.message, s.status,
                     s.created_at.strftime('%Y-%m-%d %H:%M'),
