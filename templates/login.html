@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tourist Login — SAFORA </title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
+</head>
+
+<body>
+
+  <nav class="nav">
+    <div class="container">
+      <a href="{{ url_for('main.index') }}" class="brand"><span class="dot"></span> SAFORA</a>
+      <div class="nav-links">
+        <a href="{{ url_for('main.register') }}">New here? Register</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-head">
+        <span class="eyebrow">Tourist login</span>
+        <h2>Welcome back</h2>
+      </div>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for cat, msg in messages %}
+            <div style="color:red; margin-bottom: 1rem; font-size: 0.9rem; font-weight: 500;">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+      <form id="loginForm" method="POST" action="{{ url_for('main.login') }}">
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" name="email" id="email" required placeholder="you@example.com">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" name="password" id="password" required placeholder="Your password">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg">Log in</button>
+      </form>
+      <p class="hint" style="margin-top:18px;text-align:center;">No account yet? <a href="{{ url_for('main.register') }}"
+          style="color:var(--safety-ink);font-weight:600;">Register as a tourist</a></p>
+      
+      <hr style="border:0; border-top: 1px solid var(--line); margin: 24px 0;">
+      <div style="text-align:center; font-size:0.8rem; color:var(--text-secondary);">Demo credentials: tourist@demo.com / Tourist@123</div>
+    </div>
+  </div>
+
+</body>
+
+</html>

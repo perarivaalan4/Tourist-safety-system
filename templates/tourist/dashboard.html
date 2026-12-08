@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard{% endblock %}
+{% block content %}
+<body data-role="tourist">
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title">👋 Welcome, {{ current_user.name.split()[0] }}!</h1>
+    <p class="page-subtitle">Your personal safety dashboard — Stay safe, explore confidently.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-danger pulse-btn" onclick="quickSOS()">
+      <i class="bi bi-alarm-fill me-1"></i> Quick SOS
+    </button>
+  </div>
+</div>
+
+<!-- Stats Row -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#eff6ff;">
+        <i class="bi bi-geo-alt-fill text-primary fs-4"></i>
+      </div>
+      <div class="stat-info">
+        <div class="label">Places Visited</div>
+        <div class="value text-primary">{{ history_count }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#fdf4ff;">
+        <i class="bi bi-heart-fill text-danger fs-4"></i>
+      </div>
+      <div class="stat-info">
+        <div class="label">Favourites</div>
+        <div class="value text-danger">{{ fav_count }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#fff7ed;">
+        <i class="bi bi-exclamation-triangle-fill text-warning fs-4"></i>
+      </div>
+      <div class="stat-info">
+        <div class="label">My Reports</div>
+        <div class="value text-warning">{{ recent_incidents|length }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3 fade-in-up">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#f0fdf4;">
+        <i class="bi bi-bell-fill text-success fs-4"></i>
+      </div>
+      <div class="stat-info">
+        <div class="label">Notifications</div>
+        <div class="value text-success">{{ unread_count }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Live Location & Weather -->
+  <div class="col-12 col-lg-4">
+    <div class="card h-100 fade-in-up">
+      <div class="card-header bg-white d-flex align-items-center gap-2 fw-semibold">
+        <i class="bi bi-geo-alt-fill text-primary"></i> Live Location & Weather
+      </div>
+      <div class="card-body">
+        <div id="locationDisplay" class="mb-3 p-3 rounded-3" style="background:#f0f7ff;">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+            <span class="small text-muted">Fetching location...</span>
+          </div>
+          <div id="coordsDisplay" class="small text-muted"></div>
+        </div>
+        <div id="weatherDisplay" class="p-3 rounded-3" style="background:#f8fafc;">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-cloud-sun-fill text-warning fs-3"></i>
+            <div>
+              <div id="weatherTemp" class="fw-bold fs-5">--°C</div>
+              <div id="weatherDesc" class="small text-muted">Loading weather...</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <small class="fw-semibold">Area Safety Score</small>
+            <span class="badge bg-success" id="safetyLabel">Calculating...</span>
+          </div>
+          <div class="progress">
+            <div class="progress-bar bg-success" id="safetyBar" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nearby Places -->
+  <div class="col-12 col-lg-8">
+    <div class="card fade-in-up">
+      <div class="card-header bg-white d-flex align-items-center justify-content-between fw-semibold">
+        <span><i class="bi bi-map-fill text-primary me-2"></i>Featured Tourist Places</span>
+        <a href="{{ url_for('main.places') }}" class="btn btn-sm btn-outline-primary">View All</a>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          {% for place in places %}
+          <div class="col-6 col-md-4">
+            <a href="{{ url_for('main.place_detail', place_id=place.id) }}" class="text-decoration-none">
+              <div class="place-card card position-relative">
+                <img src="{{ url_for('main.uploaded_file', filename=place.image) if place.image and place.image != 'place_default.jpg' else 'https://picsum.photos/seed/'+place.name+'/300/180' }}"
+                     class="place-img" alt="{{ place.name }}" onerror="this.src='https://picsum.photos/seed/{{ place.id }}/300/180'">
+                <span class="cat-badge">{{ place.category }}</span>
+                <span class="safety-badge"><i class="bi bi-shield-check me-1"></i>{{ place.safety_score|int }}%</span>
+                <div class="card-body p-2">
+                  <div class="fw-semibold small text-dark">{{ place.name }}</div>
+                  <div class="text-muted" style="font-size:0.75rem;"><i class="bi bi-geo me-1"></i>{{ place.address[:30] if place.address else 'India' }}...</div>
+                  <div class="star-rating mt-1" style="font-size:0.75rem;">
+                    {% for i in range(5) %}<i class="bi bi-star{% if i < place.avg_rating()|int %}-fill{% endif %}"></i>{% endfor %}
+                    <span class="text-muted ms-1">({{ place.reviews|length }})</span>
+                  </div>
+                </div>
+              </div>
+            </a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent Incidents -->
+  <div class="col-12 col-lg-6">
+    <div class="card fade-in-up">
+      <div class="card-header bg-white d-flex align-items-center justify-content-between fw-semibold">
+        <span><i class="bi bi-exclamation-triangle text-warning me-2"></i>My Incident Reports</span>
+        <a href="{{ url_for('main.report_incident') }}" class="btn btn-sm btn-warning">+ Report</a>
+      </div>
+      <div class="card-body p-0">
+        {% if recent_incidents %}
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead><tr><th>Type</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>
+              {% for inc in recent_incidents %}
+              <tr>
+                <td><span class="badge bg-secondary">{{ inc.incident_type }}</span></td>
+                <td><span class="badge status-{{ inc.status }}">{{ inc.status|capitalize }}</span></td>
+                <td class="small text-muted">{{ inc.created_at.strftime('%d %b %Y') }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="text-center py-4 text-muted">
+          <i class="bi bi-check-circle-fill text-success fs-2 mb-2 d-block"></i>
+          No incidents reported. Stay safe!
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Notifications -->
+  <div class="col-12 col-lg-6">
+    <div class="card fade-in-up">
+      <div class="card-header bg-white d-flex align-items-center justify-content-between fw-semibold">
+        <span><i class="bi bi-bell text-primary me-2"></i>Recent Notifications</span>
+        <a href="{{ url_for('main.notifications') }}" class="btn btn-sm btn-outline-primary">View All</a>
+      </div>
+      <div class="card-body">
+        {% if notifications %}
+          {% for n in notifications %}
+          <div class="notif-item">
+            <div class="notif-icon bg-{{ n.notif_type if n.notif_type in ['info','success','warning','danger'] else 'info' }}-subtle text-{{ n.notif_type }}">
+              <i class="bi bi-{% if n.notif_type=='danger' %}exclamation-triangle-fill{% elif n.notif_type=='success' %}check-circle-fill{% elif n.notif_type=='warning' %}exclamation-circle-fill{% else %}info-circle-fill{% endif %}"></i>
+            </div>
+            <div>
+              <div class="small fw-semibold">{{ n.title }}</div>
+              <div class="text-muted" style="font-size:0.78rem;">{{ n.message[:60] }}...</div>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+        <div class="text-center py-3 text-muted small">
+          <i class="bi bi-bell-slash fs-3 d-block mb-2"></i>No new notifications
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Get weather via Open-Meteo (free, no key needed)
+function loadWeatherAndLocation() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    document.getElementById('coordsDisplay').innerHTML = `📍 Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+    document.querySelector('#locationDisplay .spinner-border').parentElement.innerHTML = `<i class="bi bi-geo-alt-fill text-success me-1"></i><strong class="small">Location Active</strong>`;
+
+    // Open-Meteo free weather API
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`)
+      .then(r => r.json())
+      .then(d => {
+        const w = d.current_weather;
+        document.getElementById('weatherTemp').textContent = `${Math.round(w.temperature)}°C`;
+        const codes = {0:'Clear Sky',1:'Mainly Clear',2:'Partly Cloudy',3:'Overcast',45:'Foggy',48:'Icy Fog',51:'Drizzle',61:'Rain',71:'Snow',80:'Showers',95:'Thunderstorm'};
+        document.getElementById('weatherDesc').textContent = codes[w.weathercode] || 'Weather data available';
+      }).catch(() => { document.getElementById('weatherDesc').textContent = 'Weather unavailable'; });
+
+    // Calculate safety based on danger zones
+    fetch('/safe-route', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({dest_lat: lat, dest_lng: lng})
+    }).then(r => r.json()).then(d => {
+      const score = d.score;
+      const bar = document.getElementById('safetyBar');
+      const lbl = document.getElementById('safetyLabel');
+      bar.style.width = score + '%';
+      bar.className = 'progress-bar ' + (score >= 70 ? 'bg-success' : score >= 40 ? 'bg-warning' : 'bg-danger');
+      lbl.textContent = score + '% Safe';
+      lbl.className = 'badge ' + (score >= 70 ? 'bg-success' : score >= 40 ? 'bg-warning' : 'bg-danger');
+    });
+  }, () => {
+    document.querySelector('#locationDisplay .spinner-border').parentElement.innerHTML =
+      '<i class="bi bi-geo-alt-fill text-warning me-1"></i><span class="small text-warning">Location permission denied</span>';
+  });
+}
+document.addEventListener('DOMContentLoaded', loadWeatherAndLocation);
+</script>
+{% endblock %}

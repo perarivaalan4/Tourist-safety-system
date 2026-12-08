@@ -1,0 +1,357 @@
+{% extends "base.html" %}
+{% block title %}Nearby Services{% endblock %}
+{% block head %}
+<style>
+  #nearbyMap { height: 450px; width: 100%; border-radius: 0 0 14px 14px; }
+  .service-card { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+  .service-card:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12); }
+  .service-distance { color: #198754; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-hospital-fill text-success me-2"></i>Nearby Services</h1>
+    <p class="page-subtitle">Find hospitals, police stations, ATMs and fuel stations around your current location.</p>
+  </div>
+</div>
+
+<div class="alert alert-info" id="locationStatus" role="status">
+  <i class="bi bi-geo-alt me-2"></i>Getting your current location…
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3 fade-in-up">
+    <button type="button" class="btn w-100 py-3 d-flex flex-column align-items-center gap-1 border service-filter active"
+            data-service-filter="all" style="border-radius:16px;background:white;box-shadow:var(--shadow);"
+            onclick="searchNearby('all', this)">
+      <i class="bi bi-grid-fill text-dark fs-2"></i>
+      <span class="small fw-semibold">All Services</span>
+    </button>
+  </div>
+  {% for stype, icon, color, label in [
+    ('hospital','hospital-fill','success','Hospital'),
+    ('police','shield-fill','primary','Police Station'),
+    ('atm','credit-card-fill','warning','ATM'),
+    ('gas_station','fuel-pump-fill','danger','Petrol Pump'),
+    ('pharmacy','capsule-pill','success','Pharmacy')
+  ] %}
+  <div class="col-6 col-md-3 fade-in-up">
+    <button type="button" class="btn w-100 py-3 d-flex flex-column align-items-center gap-1 border"
+            style="border-radius:16px;background:white;box-shadow:var(--shadow);"
+            data-service-filter="{{ stype }}" onclick="searchNearby('{{ stype }}', this)">
+      <i class="bi bi-{{ icon }} text-{{ color }} fs-2"></i>
+      <span class="small fw-semibold">{{ label }}</span>
+    </button>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card fade-in-up">
+  <div class="card-header bg-white fw-semibold">
+    <i class="bi bi-map text-primary me-2"></i>Nearby Map
+    <span class="text-muted fw-normal small ms-2" id="mapStatus">Waiting for location</span>
+  </div>
+  <div id="nearbyMap"></div>
+</div>
+<div id="servicesList" class="row g-3 mt-2" aria-live="polite"></div>
+
+<script>
+  // Geoapify supplies nearby-service data through Flask. Google Maps remains the map renderer.
+  let map;
+  let userLocation = null;
+  let userMarker = null;
+  let serviceMarkers = [];
+  let infoWindow;
+
+  const statusBox = document.getElementById('locationStatus');
+  const mapStatus = document.getElementById('mapStatus');
+  const servicesList = document.getElementById('servicesList');
+
+  // Geoapify is called through Flask so its API key is never exposed in the browser.
+  const GEOAPIFY_ENDPOINT = '/api/nearby-services';
+  const GEOAPIFY_ATTEMPT_TIMEOUT_MS = 22000;
+  const RETRY_BASE_DELAY_MS = 2000;
+  const RETRY_MAX_DELAY_MS = 60000;
+  const SEARCH_RADIUS_METERS = 3000;
+  const MAX_RESULTS = 50;
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+  const serviceCache = new Map();
+
+  const SERVICE_RADIUS_METERS = SEARCH_RADIUS_METERS;
+  const MAX_RESULTS_PER_CATEGORY = 40;
+  const SERVICE_TYPES = {
+    hospital: {label: 'Hospital / Clinic', color: '#e5484d', glyph: '✚'},
+    police: {label: 'Police Station', color: '#2878e5', glyph: '★'},
+    atm: {label: 'ATM', color: '#8b5cf6', glyph: '₹'},
+    gas_station: {label: 'Petrol Pump', color: '#f08c24', glyph: '⛽'},
+    pharmacy: {label: 'Pharmacy', color: '#16a36a', glyph: '✚'}
+  };
+  let allServices = [];
+  let isLoadingServices = false;
+  let activeFilter = 'all';
+
+  function setLocationMessage(message, kind = 'info') {
+    statusBox.className = `alert alert-${kind}`;
+    statusBox.textContent = message;
+  }
+
+  function distanceInMeters(a, b) {
+    const rad = value => value * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat);
+    const dLng = rad(b.lng - a.lng);
+    const lat1 = rad(a.lat), lat2 = rad(b.lat);
+    const h = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+    return 6371000 * 2 * Math.asin(Math.sqrt(h));
+  }
+
+  function formatDistance(meters) {
+    return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+  }
+
+  function clearServiceResults() {
+    serviceMarkers.forEach(marker => marker.setMap(null));
+    serviceMarkers = [];
+    servicesList.replaceChildren();
+  }
+
+  function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+  async function fetchGeoapify(lat, lng) {
+    let attempt = 0;
+    // No overall deadline: temporary failures are retried with capped backoff.
+    while (true) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), GEOAPIFY_ATTEMPT_TIMEOUT_MS);
+      try {
+        const params = new URLSearchParams({lat, lng, radius: SERVICE_RADIUS_METERS});
+        const response = await fetch(`${GEOAPIFY_ENDPOINT}?${params}`, {
+          credentials: 'same-origin', signal: controller.signal,
+          headers: {'Accept': 'application/json'}
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          const error = new Error(body.error || `Nearby search returned HTTP ${response.status}`);
+          error.permanent = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
+          throw error;
+        }
+        const data = await response.json();
+        if (!data || !Array.isArray(data.features)) throw new Error('Geoapify response was invalid');
+        return data.features;
+      } catch (error) {
+        if (error.permanent) throw error;
+        attempt++;
+        const delay = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * (2 ** Math.min(attempt - 1, 5)));
+        const seconds = Math.ceil(delay / 1000);
+        mapStatus.textContent = `Geoapify unavailable. Retrying (attempt ${attempt + 1}) in ${seconds}s…`;
+        setLocationMessage('Nearby services search is still running. Geoapify is temporarily unavailable; SAFORA will retry automatically.', 'warning');
+        console.warn(`Geoapify attempt ${attempt} failed; retrying in ${seconds}s.`, error);
+        await sleep(delay);
+      } finally { clearTimeout(timeoutId); }
+    }
+  }
+
+  function customMarkerIcon(category) {
+    const item = SERVICE_TYPES[category];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="52" viewBox="0 0 44 52"><path d="M22 2C10.95 2 2 10.95 2 22c0 14 20 28 20 28s20-14 20-28C42 10.95 33.05 2 22 2Z" fill="${item.color}" stroke="#fff" stroke-width="2.5"/><circle cx="22" cy="21" r="13" fill="#fff" fill-opacity=".18"/><text x="22" y="27" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff">${item.glyph}</text></svg>`;
+    return {url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, scaledSize: new google.maps.Size(38, 45), anchor: new google.maps.Point(19, 44)};
+  }
+
+  function renderServices(filter = 'all') {
+    activeFilter = filter;
+    document.querySelectorAll('[data-service-filter]').forEach(button => {
+      const selected = button.dataset.serviceFilter === filter;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+      button.style.borderColor = selected ? '#0d6efd' : '';
+      button.style.background = selected ? '#eef5ff' : 'white';
+    });
+
+    clearServiceResults();
+    const visible = filter === 'all' ? allServices : allServices.filter(item => item.category === filter);
+    if (!visible.length) {
+      servicesList.innerHTML = '<div class="col-12"><div class="alert alert-secondary">Geoapify returned no matching services within 3 km. This does not guarantee that no service exists nearby.</div></div>';
+      mapStatus.textContent = `No ${filter === 'all' ? '' : SERVICE_TYPES[filter].label + ' '}results found`;
+      return;
+    }
+
+    const bounds = new google.maps.LatLngBounds();
+    bounds.extend(userLocation);
+    visible.forEach((result, index) => {
+      const category = SERVICE_TYPES[result.category];
+      const marker = new google.maps.Marker({
+        map, position: result.position, title: `${result.name} — ${category.label}`,
+        icon: customMarkerIcon(result.category),
+        zIndex: 100 + (visible.length - index)
+      });
+      serviceMarkers.push(marker);
+      bounds.extend(result.position);
+      marker.addListener('click', () => {
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${result.position.lat},${result.position.lng}`;
+        infoWindow.setContent(`<div style="min-width:170px"><strong>${escapeHtml(result.name)}</strong><br>${escapeHtml(category.label)}<br>${escapeHtml(result.address)}<br>${formatDistance(result.distance)} away<br><a href="${mapsUrl}" target="_blank" rel="noopener">Open in Google Maps</a></div>`);
+        infoWindow.open({map, anchor: marker});
+      });
+
+      const column = document.createElement('div');
+      column.className = 'col-12 col-md-6 col-lg-4';
+      const card = document.createElement('div');
+      card.className = 'card h-100 shadow-sm service-card';
+      const body = document.createElement('div');
+      body.className = 'card-body';
+      const categoryBadge = document.createElement('span');
+      categoryBadge.className = 'badge mb-2';
+      categoryBadge.textContent = category.label;
+      categoryBadge.style.backgroundColor = category.color;
+      const heading = document.createElement('h6');
+      heading.className = 'card-title';
+      heading.textContent = result.name;
+      const address = document.createElement('p');
+      address.className = 'small text-muted mb-2';
+      address.textContent = result.address;
+      const distance = document.createElement('div');
+      distance.className = 'service-distance small mb-3';
+      distance.textContent = `${formatDistance(result.distance)} away`;
+      const directions = document.createElement('a');
+      directions.className = 'btn btn-sm btn-primary';
+      directions.textContent = 'Get Directions';
+      directions.href = `https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${result.position.lat},${result.position.lng}&travelmode=driving`;
+      directions.target = '_blank';
+      directions.rel = 'noopener noreferrer';
+      card.addEventListener('click', event => {
+        if (event.target.closest('a')) return;
+        map.panTo(result.position);
+        map.setZoom(17);
+        google.maps.event.trigger(marker, 'click');
+      });
+      body.append(categoryBadge, heading, address, distance, directions);
+      card.append(body);
+      column.append(card);
+      servicesList.append(column);
+    });
+
+    mapStatus.textContent = `Showing ${visible.length} of ${allServices.length} mapped services`;
+    if (visible.length > 1) map.fitBounds(bounds);
+    else { map.setCenter(visible[0].position); map.setZoom(16); }
+  }
+
+  async function loadAllServices() {
+    if (!userLocation || isLoadingServices) return;
+    isLoadingServices = true;
+    const buttons = document.querySelectorAll('[data-service-filter]');
+    buttons.forEach(button => button.disabled = true);
+    mapStatus.textContent = 'Searching Geoapify for nearby services…';
+    setLocationMessage('Searching nearby hospitals, police stations, ATMs, petrol pumps and pharmacies…', 'info');
+    try {
+      const {lat, lng} = userLocation;
+      const cacheKey = `all:${lat.toFixed(3)}:${lng.toFixed(3)}`;
+      const cached = serviceCache.get(cacheKey);
+      let features;
+      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+        features = cached.features;
+        mapStatus.textContent = 'Using recently loaded nearby data';
+      } else {
+        features = await fetchGeoapify(lat, lng);
+        serviceCache.set(cacheKey, {features, timestamp: Date.now()});
+      }
+      const seen = new Set();
+      allServices = features.map(feature => {
+        const props = feature.properties || {};
+        const coords = (feature.geometry || {}).coordinates || [];
+        const category = props.category;
+        if (coords.length < 2 || !SERVICE_TYPES[category]) return null;
+        const position = {lat: Number(coords[1]), lng: Number(coords[0])};
+        const uniqueKey = props.id || `${position.lat.toFixed(6)}:${position.lng.toFixed(6)}:${category}`;
+        if (seen.has(uniqueKey)) return null;
+        seen.add(uniqueKey);
+        return {id: uniqueKey, name: props.name || SERVICE_TYPES[category].label,
+          address: props.address || 'Address not available', position, category,
+          distance: distanceInMeters(userLocation, position)};
+      }).filter(Boolean).sort((a, b) => a.distance - b.distance);
+      const counts = Object.fromEntries(Object.keys(SERVICE_TYPES).map(type => [type, 0]));
+      allServices = allServices.filter(item => {
+        if (counts[item.category] >= MAX_RESULTS_PER_CATEGORY) return false;
+        counts[item.category]++; return true;
+      });
+      renderServices('all');
+      setLocationMessage(`Loaded ${allServices.length} nearby services from Geoapify. Use the category buttons to filter instantly.`, 'success');
+    } catch (error) {
+      console.error('Geoapify nearby search failed:', error);
+      mapStatus.textContent = 'Search configuration error';
+      setLocationMessage(`${error.message || 'Nearby services could not be loaded.'} Check that GEOAPIFY_API_KEY is configured in your .env file.`, 'danger');
+    } finally {
+      isLoadingServices = false;
+      buttons.forEach(button => button.disabled = false);
+    }
+  }
+
+  function searchNearby(type, button) {
+    if (!userLocation) {
+      setLocationMessage('Your current location is not available yet. Allow location permission and try again.', 'warning');
+      return;
+    }
+    if (allServices.length) {
+      renderServices(type);
+      return;
+    }
+    loadAllServices();
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+  }
+
+  function requestCurrentLocation() {
+    if (!navigator.geolocation) {
+      setLocationMessage('This browser does not support location access.', 'danger');
+      mapStatus.textContent = 'Location unavailable';
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(position => {
+      userLocation = {lat: position.coords.latitude, lng: position.coords.longitude};
+      map.setCenter(userLocation);
+      map.setZoom(15);
+      if (userMarker) userMarker.setMap(null);
+      userMarker = new google.maps.Marker({
+        map, position: userLocation, title: 'Your current location',
+        icon: {path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: '#0d6efd',
+          fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3},
+        zIndex: 1000
+      });
+      setLocationMessage('Your location is ready. Loading all nearby services…', 'success');
+      mapStatus.textContent = 'Current location detected';
+      loadAllServices();
+    }, error => {
+      const messages = {
+        1: 'Location permission was denied. Allow location access in your browser and reload.',
+        2: 'Your location could not be determined. Check device location/GPS.',
+        3: 'Location request timed out. Try again where GPS reception is better.'
+      };
+      setLocationMessage(messages[error.code] || 'Unable to get your current location.', 'warning');
+      mapStatus.textContent = 'Location unavailable';
+    }, {enableHighAccuracy: false, timeout: 10000, maximumAge: 120000});
+  }
+
+  window.initMap = function() {
+    map = new google.maps.Map(document.getElementById('nearbyMap'), {
+      center: {lat: 20.5937, lng: 78.9629}, zoom: 5,
+      mapTypeControl: false, streetViewControl: false, fullscreenControl: true
+    });
+    infoWindow = new google.maps.InfoWindow();
+    requestCurrentLocation();
+  };
+
+  const script = document.createElement('script');
+  script.src = `https://maps.googleapis.com/maps/api/js?key={{ api_key|urlencode }}&callback=initMap&v=weekly&loading=async`;
+  script.async = true;
+  script.defer = true;
+  script.onerror = () => {
+    setLocationMessage('Google Maps could not load. Check the Maps JavaScript API key and its website restrictions. Geoapify is used only for nearby-service data.', 'danger');
+    mapStatus.textContent = 'Map failed to load';
+  };
+  document.head.appendChild(script);
+</script>
+{% endblock %}

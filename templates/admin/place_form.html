@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if place else 'Add' }} Tourist Place{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title">{{ 'Edit' if place else 'Add' }} Tourist Place</h1>
+  </div>
+  <a href="{{ url_for('main.admin_places') }}" class="btn btn-outline-secondary">← Back</a>
+</div>
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="card fade-in-up">
+      <div class="card-body p-4">
+        <form method="POST" enctype="multipart/form-data" novalidate>
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label">Place Name *</label>
+              <input type="text" class="form-control" name="name" value="{{ place.name if place else '' }}" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Description</label>
+              <textarea class="form-control" name="description" rows="3">{{ place.description if place else '' }}</textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Category *</label>
+              <select class="form-select" name="category" required>
+                <option value="">Select category...</option>
+                {% for c in ['Heritage','Nature','Beach','Mountain','Spiritual','Monument','Wildlife','Adventure','Cultural','Other'] %}
+                <option value="{{ c }}" {{ 'selected' if place and place.category == c else '' }}>{{ c }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Entry Fee</label>
+              <input type="text" class="form-control" name="entry_fee" value="{{ place.entry_fee if place else '' }}" placeholder="Free / ₹100">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Address</label>
+              <input type="text" class="form-control" name="address" value="{{ place.address if place else '' }}" placeholder="Full address...">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Latitude</label>
+              <div class="input-group">
+                <input type="number" step="any" class="form-control" name="latitude" id="lat"
+                       value="{{ place.latitude if place else '' }}" placeholder="e.g. 28.6139">
+                <button type="button" class="btn btn-outline-primary" onclick="fillGPS('lat','lng')">
+                  <i class="bi bi-crosshair"></i>
+                </button>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Longitude</label>
+              <input type="number" step="any" class="form-control" name="longitude" id="lng"
+                     value="{{ place.longitude if place else '' }}" placeholder="e.g. 77.2090">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Timing</label>
+              <input type="text" class="form-control" name="timing" value="{{ place.timing if place else '' }}" placeholder="9 AM – 6 PM">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Contact Number</label>
+              <input type="text" class="form-control" name="contact" value="{{ place.contact if place else '' }}" placeholder="+91 XXXXXXXXXX">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Safety Score (0–100)</label>
+              <input type="number" class="form-control" name="safety_score" min="0" max="100"
+                     value="{{ place.safety_score|int if place else 85 }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Place Image</label>
+              <input type="file" class="form-control" name="image" accept="image/*">
+              {% if place and place.image and place.image != 'place_default.jpg' %}
+              <small class="text-muted">Current: {{ place.image }}</small>
+              {% endif %}
+            </div>
+            <div class="col-12 mt-2">
+              <button type="submit" class="btn btn-primary fw-bold px-5 py-2">
+                <i class="bi bi-check-circle me-2"></i>{{ 'Update Place' if place else 'Add Place' }}
+              </button>
+              <a href="{{ url_for('main.admin_places') }}" class="btn btn-outline-secondary ms-2">Cancel</a>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-file-earmark-pdf-fill text-danger me-2"></i>Reports</h1>
+    <p class="page-subtitle">Generate and download reports in PDF and CSV formats</p>
+  </div>
+</div>
+<div class="row g-4">
+  {% for title, icon, color, desc, links in [
+    ('Incident Report', 'exclamation-triangle-fill', 'warning', 'Detailed report of all tourist incidents including type, location, and status.',
+      [(url_for('main.report_incidents_pdf'), 'bi-file-earmark-pdf-fill text-danger', 'Download PDF', 'danger')]),
+    ('Tourist Directory', 'people-fill', 'primary', 'Complete list of registered tourists with contact information and status.',
+      [(url_for('main.report_tourists_csv'), 'bi-file-earmark-spreadsheet-fill text-success', 'Download CSV', 'success')]),
+    ('SOS Alert Log', 'alarm-fill', 'danger', 'Complete SOS alert history with coordinates, timestamps, and resolution status.',
+      [(url_for('main.report_sos_csv'), 'bi-file-earmark-spreadsheet-fill text-success', 'Download CSV', 'success')])
+  ] %}
+  <div class="col-12 col-md-6 col-lg-4 fade-in-up">
+    <div class="card h-100">
+      <div class="card-body d-flex flex-column">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div class="stat-icon" style="background:var(--bs-{{ color }}-bg, #f0f7ff);width:52px;height:52px;border-radius:14px;">
+            <i class="bi bi-{{ icon }} text-{{ color }} fs-4"></i>
+          </div>
+          <h5 class="fw-bold mb-0">{{ title }}</h5>
+        </div>
+        <p class="text-muted small flex-grow-1">{{ desc }}</p>
+        <div class="d-flex flex-wrap gap-2 mt-auto">
+          {% for href, icon_class, label, btn_color in links %}
+          <a href="{{ href }}" class="btn btn-{{ btn_color }} btn-sm flex-grow-1" target="_blank">
+            <i class="bi {{ icon_class }} me-1"></i>{{ label }}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <!-- Summary Card -->
+  <div class="col-12 fade-in-up">
+    <div class="card" style="background:linear-gradient(135deg,#0d1b2a,#1a3a5c);color:white;">
+      <div class="card-body p-4">
+        <div class="row align-items-center">
+          <div class="col-12 col-md-8">
+            <h4 class="fw-bold mb-2"><i class="bi bi-shield-check-fill text-warning me-2"></i>Complete Analytics Report</h4>
+            <p style="color:rgba(255,255,255,0.7);margin:0;">
+              View interactive charts and in-depth statistics including tourist trends, incident patterns, SOS frequency, and popular destinations.
+            </p>
+          </div>
+          <div class="col-12 col-md-4 text-md-end mt-3 mt-md-0">
+            <a href="{{ url_for('main.admin_analytics') }}" class="btn btn-warning fw-bold px-4">
+              <i class="bi bi-bar-chart-line-fill me-2"></i>View Analytics
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

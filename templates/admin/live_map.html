@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Live Tourist Map{% endblock %}
+{% block head %}<style>#adminMap{height:560px;}</style>{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-map-fill text-primary me-2"></i>Live Tourist Map</h1>
+    <p class="page-subtitle">Real-time location of all tourists</p>
+  </div>
+  <button class="btn btn-outline-primary" onclick="location.reload()">
+    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+  </button>
+</div>
+
+<div class="row g-4">
+  <div class="col-12 col-lg-9 fade-in-up">
+    <div class="card">
+      <div class="card-header bg-white fw-semibold d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-layers text-primary me-2"></i>Live Map</span>
+        <div class="d-flex gap-3 small text-muted">
+          <span><i class="bi bi-person-fill text-primary me-1"></i>Tourist</span>
+          <span><i class="bi bi-circle-fill text-danger me-1"></i>Danger Zone</span>
+        </div>
+      </div>
+      <div id="adminMap"></div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-3 fade-in-up">
+    <div class="card" style="max-height:600px;overflow-y:auto;">
+      <div class="card-header bg-white fw-semibold small sticky-top">
+        <i class="bi bi-people-fill text-primary me-2"></i>Tourists ({{ tourist_data|length }})
+      </div>
+      <div class="list-group list-group-flush">
+        {% for t in tourist_data %}
+        <div class="list-group-item px-3 py-2" id="tourist-item-{{ t.id }}">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <div class="user-avatar" style="width:28px;height:28px;font-size:0.75rem;flex-shrink:0;">{{ t.name[0].upper() }}</div>
+            <div class="overflow-hidden">
+              <div class="fw-semibold small text-truncate">{{ t.name }}</div>
+              <div class="text-muted" style="font-size:0.7rem;">{{ t.email[:25] }}{% if t.email|length > 25 %}...{% endif %}</div>
+            </div>
+          </div>
+          {% if t.lat %}
+          <div class="small text-success mb-1">
+            <i class="bi bi-geo-alt-fill me-1"></i>Live Location
+          </div>
+          <div class="text-muted" style="font-size:0.7rem;">
+            <i class="bi bi-clock me-1"></i>{{ t.updated }}
+          </div>
+          <a href="https://maps.google.com/?q={{ t.lat }},{{ t.lng }}" target="_blank"
+             class="btn btn-outline-primary btn-sm w-100 mt-1" style="font-size:0.75rem;">
+            <i class="bi bi-map me-1"></i>Open Map
+          </a>
+          {% else %}
+          <div class="small text-muted">No location data yet</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% if not tourist_data %}
+        <div class="list-group-item text-center text-muted small py-4">No tourists registered yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const touristData = {{ tourist_data | tojson }};
+const zones = [
+  {% for z in zones %}
+  {name:"{{ z.name|replace('"','\\\"') }}", lat:{{ z.latitude }}, lng:{{ z.longitude }}, radius:{{ z.radius }}, risk:"{{ z.risk_level }}"},
+  {% endfor %}
+];
+
+function initMap() {
+  const map = new google.maps.Map(document.getElementById('adminMap'), {
+    center: { lat: 20.5937, lng: 78.9629 }, zoom: 5, mapTypeControl: false
+  });
+
+  const colors = {high:'#dc3545', medium:'#ffc107', low:'#28a745'};
+  zones.forEach(z => {
+    new google.maps.Circle({
+      map, center:{lat:z.lat,lng:z.lng}, radius:z.radius,
+      fillColor:colors[z.risk]||'#dc3545', fillOpacity:0.25,
+      strokeColor:colors[z.risk]||'#dc3545', strokeWeight:2
+    });
+  });
+
+  const bounds = new google.maps.LatLngBounds();
+  let hasMarkers = false;
+  touristData.forEach(t => {
+    if (!t.lat) return;
+    hasMarkers = true;
+    const pos = {lat: t.lat, lng: t.lng};
+    const marker = new google.maps.Marker({
+      position: pos, map, title: t.name,
+      icon: { url: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png' }
+    });
+    const iw = new google.maps.InfoWindow({
+      content: `<div style="min-width:160px;">
+        <strong>${t.name}</strong><br>
+        <span style="font-size:11px;color:#6b7280;">${t.email}</span><br>
+        <span style="font-size:11px;color:#10b981;"><i>Last seen: ${t.updated}</i></span>
+      </div>`
+    });
+    marker.addListener('click', () => iw.open(map, marker));
+    bounds.extend(pos);
+  });
+  if (hasMarkers) map.fitBounds(bounds);
+}
+
+const script = document.createElement('script');
+script.src = `https://maps.googleapis.com/maps/api/js?key={{ api_key }}&callback=initMap`;
+script.async = true;
+document.head.appendChild(script);
+</script>
+{% endblock %}

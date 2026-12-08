@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-bell-fill text-primary me-2"></i>Notifications</h1>
+    <p class="page-subtitle">Your alerts and updates</p>
+  </div>
+</div>
+<div class="card fade-in-up">
+  <div class="card-body">
+    {% if notifications %}
+      {% for n in notifications %}
+      <div class="notif-item fade-in-up">
+        <div class="notif-icon bg-{{ n.notif_type if n.notif_type in ['info','success','warning','danger'] else 'info' }}-subtle text-{{ n.notif_type }}">
+          <i class="bi bi-{% if n.notif_type=='danger' %}exclamation-triangle-fill{% elif n.notif_type=='success' %}check-circle-fill{% elif n.notif_type=='warning' %}exclamation-circle-fill{% else %}info-circle-fill{% endif %}"></i>
+        </div>
+        <div class="flex-grow-1">
+          <div class="d-flex justify-content-between align-items-start">
+            <div class="fw-semibold small">{{ n.title }}</div>
+            <small class="text-muted ms-2 flex-shrink-0">{{ n.created_at.strftime('%d %b, %H:%M') }}</small>
+          </div>
+          <div class="text-muted small">{{ n.message }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-bell-slash fs-1 mb-3 d-block"></i>
+      <p>No notifications yet.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

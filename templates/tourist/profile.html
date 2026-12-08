@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-person-circle text-primary me-2"></i>My Profile</h1>
+  </div>
+</div>
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-6">
+    <div class="card fade-in-up mb-4">
+      <div class="card-body text-center py-4">
+        <div class="user-avatar mx-auto mb-3" style="width:70px;height:70px;font-size:1.8rem;">
+          {{ current_user.name[0].upper() }}
+        </div>
+        <h4 class="fw-bold mb-0">{{ current_user.name }}</h4>
+        <div class="text-muted small mb-1">{{ current_user.email }}</div>
+        <span class="badge bg-{{ 'danger' if current_user.role=='admin' else 'primary' }}">
+          {{ current_user.role|capitalize }}
+        </span>
+        <div class="mt-2 small text-muted">Member since {{ current_user.created_at.strftime('%B %Y') }}</div>
+      </div>
+    </div>
+    <div class="card fade-in-up">
+      <div class="card-header bg-white fw-semibold"><i class="bi bi-pencil-fill me-2 text-primary"></i>Update Profile</div>
+      <div class="card-body p-4">
+        <form method="POST">
+          <div class="mb-3">
+            <label class="form-label">Full Name</label>
+            <input type="text" class="form-control" name="name" value="{{ current_user.name }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control" value="{{ current_user.email }}" disabled>
+            <small class="text-muted">Email cannot be changed.</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Phone Number</label>
+            <input type="tel" class="form-control" name="phone" value="{{ current_user.phone or '' }}">
+          </div>
+          <hr>
+          <h6 class="fw-semibold mb-3">Change Password</h6>
+          <div class="mb-4">
+            <label class="form-label">New Password (leave blank to keep current)</label>
+            <input type="password" class="form-control" name="new_password" placeholder="New password..." minlength="6">
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-bold py-2">
+            <i class="bi bi-check-circle me-2"></i>Update Profile
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
