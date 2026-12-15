@@ -26,8 +26,7 @@ http://127.0.0.1:5000
 ```
 
 The application stores its records in the MongoDB database named by
-`MONGODB_DB` (defaults to `tourist_safety`). The nearby-services cache remains
-local SQLite.
+`MONGODB_DB` (defaults to `tourist_safety`).
 
 ---
 
