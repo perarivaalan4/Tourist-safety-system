@@ -78,6 +78,7 @@
         <div class="p-3 rounded-3 mb-4" style="background:#f8fafc;">
           <h6 class="fw-semibold mb-3">{{ 'Edit Your Review' if user_review else 'Write a Review' }}</h6>
           <form method="POST" action="{{ url_for('main.add_review', place_id=place.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
               <label class="form-label small fw-semibold">Your Rating</label>
               <div class="star-select">
@@ -96,6 +97,7 @@
             </button>
             {% if user_review %}
             <form method="POST" action="{{ url_for('main.delete_review', review_id=user_review.id) }}" class="d-inline ms-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Delete review?')">
                 <i class="bi bi-trash me-1"></i>Delete
               </button>

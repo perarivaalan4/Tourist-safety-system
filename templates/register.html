@@ -39,6 +39,7 @@
         </div>
 
         <form id="regForm" autocomplete="off" method="POST" action="{{ url_for('main.register') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
           <!-- STEP 1 : ACCOUNT -->
           <div class="reg-step" data-step="1">

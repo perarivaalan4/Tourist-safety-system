@@ -33,6 +33,7 @@
         {% endif %}
       {% endwith %}
       <form id="loginForm" method="POST" action="{{ url_for('main.login') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field">
           <label for="email">Email</label>
           <input type="email" name="email" id="email" required placeholder="you@example.com">

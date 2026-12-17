@@ -44,10 +44,7 @@ The application stores its records in the MongoDB database named by
 1. Go to [Google Cloud Console](https://console.cloud.google.com)
 2. Create a project → Enable **Maps JavaScript API**
 3. Get your API key
-4. Open `config.py` and replace:
-   ```python
-   GOOGLE_MAPS_API_KEY = 'YOUR_GOOGLE_MAPS_API_KEY'
-   ```
+4. Set `GOOGLE_MAPS_API_KEY` in the project's `.env` file.
    > **Note:** The app works fully without a Maps key — map pages will show fallback UI. All other features (SOS, incidents, profiles, reports, analytics) work without Maps.
 
 ---
@@ -150,7 +147,7 @@ tourist_safety/
 - Session-based authentication via Flask-Login
 - Admin-only routes protected with custom decorator
 - File upload validation (type + size limits)
-- CSRF protection via Flask session
+- CSRF protection via Flask-WTF
 
 ---
 

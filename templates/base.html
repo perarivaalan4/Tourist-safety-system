@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{% block title %}SAFORA-Tourist Safety{% endblock %} — SAFORA India</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
@@ -96,9 +97,12 @@
     {% endif %}
   </nav>
   <div class="sidebar-footer">
-    <a href="{{ url_for('main.logout') }}" class="nav-item text-danger">
-      <i class="bi bi-box-arrow-left"></i> Logout
-    </a>
+    <form method="POST" action="{{ url_for('main.logout') }}" class="m-0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="nav-item text-danger border-0 bg-transparent w-100 text-start">
+        <i class="bi bi-box-arrow-left"></i> Logout
+      </button>
+    </form>
   </div>
 </div>
 

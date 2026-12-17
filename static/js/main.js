@@ -2,6 +2,25 @@
    Smart Tourist Safety System — Main JS
    ============================================================ */
 
+// Add the CSRF token to same-origin unsafe fetch requests.
+const originalFetch = window.fetch.bind(window);
+window.fetch = (resource, options = {}) => {
+  const method = (options.method || 'GET').toUpperCase();
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const url = typeof resource === 'string' ? resource : resource.url;
+    const sameOrigin = url.startsWith('/') || url.startsWith(window.location.origin);
+    if (sameOrigin) {
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+      if (csrfToken) {
+        const headers = new Headers(options.headers || {});
+        headers.set('X-CSRFToken', csrfToken);
+        options = { ...options, headers };
+      }
+    }
+  }
+  return originalFetch(resource, options);
+};
+
 // ── Sidebar Toggle ──────────────────────────────────────────
 const sidebar = document.getElementById('sidebar');
 const mainContent = document.getElementById('main-content');
@@ -29,8 +48,6 @@ document.addEventListener('click', (e) => {
 });
 
 // ── Live Location Tracking ──────────────────────────────────
-let locationInterval = null;
-
 function startLocationTracking() {
   if (!navigator.geolocation) return;
   const sendLocation = () => {
@@ -54,7 +71,7 @@ function startLocationTracking() {
     }, () => {}, { enableHighAccuracy: true });
   };
   sendLocation();
-  locationInterval = setInterval(sendLocation, 30000); // every 30s
+  setInterval(sendLocation, 30000); // every 30s
 }
 
 function showGeoFenceWarning(warnings) {

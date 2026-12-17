@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, send_file, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, send_file, send_from_directory, current_app
 from flask_login import login_user, logout_user, login_required, current_user
 from models import db, User, TouristPlace, LiveLocation, SOSAlert, Incident, DangerZone, EmergencyContact, Review, Favourite, TravelHistory, Notification
 from datetime import datetime
@@ -91,7 +91,7 @@ def login():
         flash('Invalid credentials.', 'danger')
     return render_template('login.html')
 
-@main.route('/logout')
+@main.route('/logout', methods=['POST'])
 @login_required
 def logout():
     logout_user()
@@ -914,7 +914,6 @@ def report_sos_csv():
     return send_file(io.BytesIO(buf.getvalue().encode()), download_name='sos_report.csv', mimetype='text/csv')
 
 # Serve uploaded files
-from flask import send_from_directory
 @main.route('/uploads/<filename>')
 def uploaded_file(filename):
     return send_from_directory(current_app.config['UPLOAD_FOLDER'], filename)

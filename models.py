@@ -141,38 +141,6 @@ class User(UserMixin, BaseDocument):
     created_at = DateTimeField(default=datetime.utcnow)
     last_seen = DateTimeField(default=datetime.utcnow)
 
-    @property
-    def locations(self):
-        return LiveLocation.objects(user_id=self.id)
-
-    @property
-    def sos_alerts(self):
-        return SOSAlert.objects(user_id=self.id)
-
-    @property
-    def incidents(self):
-        return Incident.objects(user_id=self.id)
-
-    @property
-    def reviews(self):
-        return Review.objects(user_id=self.id)
-
-    @property
-    def emergency_contacts(self):
-        return EmergencyContact.objects(user_id=self.id)
-
-    @property
-    def favourites(self):
-        return Favourite.objects(user_id=self.id)
-
-    @property
-    def travel_history(self):
-        return TravelHistory.objects(user_id=self.id)
-
-    @property
-    def notifications(self):
-        return Notification.objects(user_id=self.id)
-
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
 
@@ -203,14 +171,6 @@ class TouristPlace(BaseDocument):
     def reviews(self):
         return Review.objects(place_id=self.id)
 
-    @property
-    def favourites(self):
-        return Favourite.objects(place_id=self.id)
-
-    @property
-    def travel_history(self):
-        return TravelHistory.objects(place_id=self.id)
-
     def avg_rating(self):
         ratings = [review.rating for review in self.reviews]
         if not ratings:
@@ -226,11 +186,6 @@ class LiveLocation(BaseDocument):
     longitude = FloatField(required=True)
     accuracy = FloatField()
     timestamp = DateTimeField(default=datetime.utcnow)
-
-    @property
-    def user(self):
-        return User.objects(id=self.user_id).first()
-
 
 class SOSAlert(BaseDocument):
     meta = {"collection": "sos_alerts"}

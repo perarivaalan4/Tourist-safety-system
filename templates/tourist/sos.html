@@ -33,6 +33,7 @@
       <div class="card-header bg-white fw-semibold"><i class="bi bi-send-fill text-primary me-2"></i>Detailed SOS Report</div>
       <div class="card-body">
         <form method="POST" id="sosForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="latitude" id="sosLat">
           <input type="hidden" name="longitude" id="sosLng">
           <div class="mb-3">

@@ -1,5 +1,6 @@
 from flask import Flask
 from flask_login import LoginManager
+from flask_wtf.csrf import CSRFProtect
 import os
 from dotenv import load_dotenv
 
@@ -14,10 +15,7 @@ from datetime import datetime
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-    print(
-    "STILL USING PLACEHOLDER:",
-    app.config["GOOGLE_MAPS_API_KEY"] == "YOUR_GOOGLE_MAPS_API_KEY"
-)
+    CSRFProtect(app)
 
     # Ensure upload folder exists
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -128,12 +126,4 @@ def seed_data():
 app = create_app()
 
 if __name__ == '__main__':
-    print("=" * 60)
-    print("  Smart Tourist Safety Monitoring System")
-    print("  SIH 2025")
-    print("=" * 60)
-    print("  URL: http://127.0.0.1:5000")
-    print("  Admin: admin@tourism.gov.in / Admin@123")
-    print("  Tourist: tourist@demo.com / Tourist@123")
-    print("=" * 60)
     app.run(debug=True, host='0.0.0.0', port=5000)
