@@ -2,25 +2,6 @@
    Smart Tourist Safety System — Main JS
    ============================================================ */
 
-// Add the CSRF token to same-origin unsafe fetch requests.
-const originalFetch = window.fetch.bind(window);
-window.fetch = (resource, options = {}) => {
-  const method = (options.method || 'GET').toUpperCase();
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-    const url = typeof resource === 'string' ? resource : resource.url;
-    const sameOrigin = url.startsWith('/') || url.startsWith(window.location.origin);
-    if (sameOrigin) {
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-      if (csrfToken) {
-        const headers = new Headers(options.headers || {});
-        headers.set('X-CSRFToken', csrfToken);
-        options = { ...options, headers };
-      }
-    }
-  }
-  return originalFetch(resource, options);
-};
-
 // ── Sidebar Toggle ──────────────────────────────────────────
 const sidebar = document.getElementById('sidebar');
 const mainContent = document.getElementById('main-content');
@@ -48,6 +29,8 @@ document.addEventListener('click', (e) => {
 });
 
 // ── Live Location Tracking ──────────────────────────────────
+let locationInterval = null;
+
 function startLocationTracking() {
   if (!navigator.geolocation) return;
   const sendLocation = () => {
@@ -71,22 +54,23 @@ function startLocationTracking() {
     }, () => {}, { enableHighAccuracy: true });
   };
   sendLocation();
-  setInterval(sendLocation, 30000); // every 30s
+  locationInterval = setInterval(sendLocation, 30000); // every 30s
 }
 
 function showGeoFenceWarning(warnings) {
-  const modal = new bootstrap.Modal(document.getElementById('geoFenceModal'));
+  const modalElement = document.getElementById('geoFenceModal');
+  const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
   const details = document.getElementById('geoFenceDetails');
-  let html = '';
+  details.replaceChildren();
   warnings.forEach(w => {
     const cls = w.risk === 'high' ? 'danger' : w.risk === 'medium' ? 'warning' : 'info';
-    html += `<div class="alert alert-${cls} mb-2">
-      <strong>${w.name}</strong><br>
-      <small>${w.description || ''}</small><br>
-      <span class="badge bg-${cls}">${w.risk.toUpperCase()} RISK</span>
-    </div>`;
+    const item = document.createElement('div'); item.className = `alert alert-${cls} mb-2`;
+    const name = document.createElement('strong'); name.textContent = w.name || 'Danger zone';
+    const description = document.createElement('small'); description.textContent = w.description || '';
+    const risk = document.createElement('span'); risk.className = `badge bg-${cls}`; risk.textContent = `${String(w.risk || 'unknown').toUpperCase()} RISK`;
+    item.append(name, document.createElement('br'), description, document.createElement('br'), risk);
+    details.appendChild(item);
   });
-  details.innerHTML = html;
   modal.show();
 }
 
@@ -99,12 +83,9 @@ function quickSOS() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lat, lng })
     })
-    .then(r => r.json())
-    .then(data => {
-      if (data.status === 'ok') {
-        showToast('🆘 SOS Alert Sent! Help is on the way.', 'danger');
-      }
-    });
+    .then(async r => { const data = await r.json().catch(() => ({})); if (!r.ok) throw new Error(data.message || 'SOS could not be sent.'); return data; })
+    .then(data => { if (data.status === 'ok') showToast('SOS alert submitted. Contact local emergency services if you need immediate help.', 'danger'); })
+    .catch(error => showToast(error.message || 'SOS could not be sent. Please retry or call emergency services.', 'warning'));
   };
   if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
@@ -129,7 +110,9 @@ function showToast(message, type = 'success') {
   toast.className = `alert alert-${type} shadow-lg d-flex align-items-center gap-2 mb-0`;
   toast.style.cssText = 'min-width:280px;max-width:380px;animation:fadeInUp 0.3s ease;';
   const icons = { success: 'check-circle-fill', danger: 'exclamation-triangle-fill', warning: 'exclamation-circle-fill', info: 'info-circle-fill' };
-  toast.innerHTML = `<i class="bi bi-${icons[type] || 'info-circle-fill'}"></i><span>${message}</span>`;
+  const icon = document.createElement('i'); icon.className = `bi bi-${icons[type] || 'info-circle-fill'}`;
+  const text = document.createElement('span'); text.textContent = String(message);
+  toast.append(icon, text);
   container.appendChild(toast);
   setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.4s'; setTimeout(() => toast.remove(), 400); }, 4000);
 }
@@ -220,3 +203,117 @@ document.addEventListener('DOMContentLoaded', () => {
     el.classList.add('fade-in-up');
   });
 });
+
+window.loadGooglePlaceReviews = async function(placeId, panel, button) {
+  if (!placeId) {
+    panel.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    panel.textContent = 'Google reviews are unavailable for this place.';
+    return;
+  }
+  if (panel.dataset.loaded === 'true') {
+    panel.hidden = !panel.hidden;
+    button.textContent = panel.hidden ? 'Show Google reviews' : 'Hide Google reviews';
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+    return;
+  }
+
+  button.disabled = true;
+  panel.hidden = false;
+  button.setAttribute('aria-expanded', 'true');
+  panel.textContent = 'Loading Google reviews…';
+  try {
+    const response = await fetch(`/api/google-place-reviews?place_id=${encodeURIComponent(placeId)}`, {
+      credentials: 'same-origin',
+      headers: {'Accept': 'application/json'}
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Google Places returned HTTP ${response.status}`);
+
+    panel.replaceChildren();
+    const ratingValue = Number(data.rating);
+    const ratingCount = data.user_rating_count == null ? NaN : Number(data.user_rating_count);
+    const summary = document.createElement('div');
+    summary.className = 'small fw-semibold text-warning mb-2';
+    summary.textContent = Number.isFinite(ratingValue) && ratingValue > 0
+      ? `Google rating: ${ratingValue.toFixed(1)}/5${Number.isFinite(ratingCount) ? ` · ${ratingCount.toLocaleString()} reviews` : ''}`
+      : 'Google rating unavailable';
+    panel.appendChild(summary);
+
+    const source = document.createElement('div');
+    source.className = 'small text-muted mb-2';
+    source.append('Reviews from ');
+    const mapsLink = document.createElement('a');
+    mapsLink.href = `https://www.google.com/maps/search/?api=1&query=place_id:${encodeURIComponent(placeId)}`;
+    mapsLink.target = '_blank';
+    mapsLink.rel = 'noopener noreferrer';
+    mapsLink.textContent = 'Google Maps';
+    source.appendChild(mapsLink);
+    panel.appendChild(source);
+
+    if (!Array.isArray(data.reviews) || !data.reviews.length) {
+      const empty = document.createElement('p');
+      empty.className = 'small text-muted mb-0';
+      empty.textContent = 'No Google reviews are available for this place.';
+      panel.appendChild(empty);
+    } else {
+      data.reviews.forEach(review => {
+        const item = document.createElement('article');
+        item.className = 'border rounded p-2 mb-2';
+        const authorLine = document.createElement('div');
+        authorLine.className = 'd-flex justify-content-between align-items-start gap-2';
+        const author = document.createElement('span');
+        author.className = 'small fw-semibold';
+        const authorUri = typeof review.author_uri === 'string' && /^https?:\/\//i.test(review.author_uri);
+        if (review.author_name && authorUri) {
+          const authorLink = document.createElement('a');
+          authorLink.href = review.author_uri;
+          authorLink.target = '_blank';
+          authorLink.rel = 'noopener noreferrer';
+          authorLink.textContent = review.author_name;
+          author.appendChild(authorLink);
+        } else {
+          author.textContent = review.author_name || 'Google Maps user';
+        }
+        authorLine.appendChild(author);
+
+        const rating = Number(review.rating);
+        const ratingText = document.createElement('span');
+        ratingText.className = 'small text-warning text-nowrap';
+        ratingText.textContent = Number.isFinite(rating) && rating > 0 ? `★ ${rating}/5` : '';
+        authorLine.appendChild(ratingText);
+        item.appendChild(authorLine);
+
+        if (review.relative_publish_time) {
+          const published = document.createElement('div');
+          published.className = 'small text-muted';
+          published.textContent = review.relative_publish_time;
+          item.appendChild(published);
+        }
+        const text = document.createElement('p');
+        text.className = 'small mb-1 mt-1';
+        text.textContent = review.text || 'No written comment.';
+        item.appendChild(text);
+
+        if (typeof review.google_maps_uri === 'string' && /^https?:\/\//i.test(review.google_maps_uri)) {
+          const reviewLink = document.createElement('a');
+          reviewLink.className = 'small';
+          reviewLink.href = review.google_maps_uri;
+          reviewLink.target = '_blank';
+          reviewLink.rel = 'noopener noreferrer';
+          reviewLink.textContent = 'View review on Google Maps';
+          item.appendChild(reviewLink);
+        }
+        panel.appendChild(item);
+      });
+    }
+
+    panel.dataset.loaded = 'true';
+    button.textContent = 'Hide Google reviews';
+  } catch (error) {
+    panel.textContent = error.message || 'Google reviews could not be loaded. Please retry.';
+    button.textContent = 'Retry Google reviews';
+  } finally {
+    button.disabled = false;
+  }
+};

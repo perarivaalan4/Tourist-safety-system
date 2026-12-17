@@ -1,6 +1,5 @@
 from flask import Flask
 from flask_login import LoginManager
-from flask_wtf.csrf import CSRFProtect
 import os
 from dotenv import load_dotenv
 
@@ -11,11 +10,18 @@ from config import Config
 from models import db, User
 from routes import main
 from datetime import datetime
+import secrets
+import logging
 
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
-    CSRFProtect(app)
+    is_production = os.environ.get("APP_ENV", os.environ.get("FLASK_ENV", "development")).lower() == "production"
+    if not app.config.get("SECRET_KEY"):
+        if is_production:
+            raise RuntimeError("SECRET_KEY must be set in production.")
+        app.config["SECRET_KEY"] = secrets.token_hex(32)
+        logging.warning("Using an ephemeral development SECRET_KEY; set SECRET_KEY in .env.")
 
     # Ensure upload folder exists
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -37,6 +43,48 @@ def create_app():
 
     app.register_blueprint(main)
 
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
+        return response
+
+    # Session-bound CSRF protection for every state-changing browser request.
+    from flask import session, request, abort
+    import hmac
+
+    @app.before_request
+    def protect_state_changes():
+        if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+            return
+        expected = session.get("_csrf_token")
+        supplied = request.headers.get("X-CSRFToken") or request.form.get("csrf_token")
+        if not expected or not supplied or not hmac.compare_digest(str(expected), str(supplied)):
+            abort(400, description="CSRF validation failed. Refresh the page and try again.")
+
+    @app.before_request
+    def reject_deactivated_accounts():
+        from flask_login import current_user, logout_user
+        from flask import flash, redirect, url_for, jsonify
+        if current_user.is_authenticated and not getattr(current_user, "is_active_user", True):
+            logout_user()
+            if request.is_json or request.path.startswith("/api/"):
+                return jsonify({"error": "This account has been deactivated."}), 403
+            flash("This account has been deactivated. Contact an administrator.", "danger")
+            return redirect(url_for("main.login"))
+
+    @app.context_processor
+    def inject_csrf_token():
+        def csrf_token():
+            token = session.get("_csrf_token")
+            if not token:
+                token = secrets.token_urlsafe(32)
+                session["_csrf_token"] = token
+            return token
+        return {"csrf_token": csrf_token}
+
     # Jinja2 globals
     @app.context_processor
     def inject_globals():
@@ -49,26 +97,14 @@ def create_app():
 
     with app.app_context():
         db.create_all()
-        seed_data()
+        # Demo accounts/data are opt-in and must never be seeded automatically in production.
+        if os.environ.get("SEED_DEMO_DATA", "0") == "1" and not is_production:
+            seed_data()
 
     return app
 
 def seed_data():
-    from models import User, TouristPlace, DangerZone
-
-    # Admin
-    if not User.query.filter_by(email='admin@tourism.gov.in').first():
-        admin = User(name='Admin Officer', email='admin@tourism.gov.in',
-                     phone='9800000001', role='admin', is_active_user=True)
-        admin.set_password('Admin@123')
-        db.session.add(admin)
-
-    # Demo tourist
-    if not User.query.filter_by(email='tourist@demo.com').first():
-        t = User(name='Ravi Kumar', email='tourist@demo.com',
-                 phone='9800000002', role='tourist', is_active_user=True)
-        t.set_password('Tourist@123')
-        db.session.add(t)
+    from models import TouristPlace, DangerZone
 
     # Tourist places
     if TouristPlace.query.count() == 0:
@@ -123,7 +159,29 @@ def seed_data():
     db.session.commit()
 
 
+# Create an administrator explicitly; no predictable demo admin account is seeded.
+def register_cli(app):
+    import click
+    @app.cli.command("create-admin")
+    def create_admin_command():
+        """Create an administrator account interactively."""
+        email = click.prompt("Admin email").strip().lower()
+        name = click.prompt("Admin name").strip()
+        phone = click.prompt("Phone number", default="")
+        password = click.prompt("Password (minimum 12 characters)", hide_input=True, confirmation_prompt=True)
+        if len(password) < 12:
+            raise click.ClickException("Password must contain at least 12 characters.")
+        if User.query.filter_by(email=email).first():
+            raise click.ClickException("An account with this email already exists.")
+        user = User(name=name, email=email, phone=phone, role="admin", is_active_user=True)
+        user.set_password(password)
+        db.session.add(user)
+        db.session.commit()
+        click.echo("Administrator created successfully.")
+
+
 app = create_app()
+register_cli(app)
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=False, host='127.0.0.1', port=int(os.environ.get('PORT', '5000')))

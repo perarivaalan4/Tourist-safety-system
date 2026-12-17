@@ -56,7 +56,6 @@
                   <i class="bi bi-geo-alt"></i>
                 </button>
                 <form method="POST" action="{{ url_for('main.delete_tourist', uid=t.id) }}" class="d-inline">
-                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="btn btn-outline-danger btn-sm"
                           onclick="return confirm('Delete tourist {{ t.name }}? This cannot be undone.')"
                           title="Delete">
@@ -101,31 +100,31 @@ function filterTable() {
 
 function viewLocation(uid) {
   const modal = new bootstrap.Modal(document.getElementById('locationModal'));
-  document.getElementById('locationModalBody').innerHTML = '<div class="spinner-border text-primary my-3"></div>';
+  const body = document.getElementById('locationModalBody');
+  body.replaceChildren();
+  const spinner = document.createElement('div'); spinner.className = 'spinner-border text-primary my-3'; body.appendChild(spinner);
   modal.show();
   fetch(`/admin/tourists/${uid}/location`)
-    .then(r => r.json())
+    .then(r => { if (!r.ok) throw new Error('Location could not be loaded.'); return r.json(); })
     .then(d => {
-      const mapLink = d.lat ?
-        `<a href="https://maps.google.com/?q=${d.lat},${d.lng}" target="_blank" class="btn btn-primary mt-3">
-          <i class="bi bi-map me-1"></i>Open in Google Maps
-        </a>` : '<p class="text-muted">Location not available yet.</p>';
-      document.getElementById('locationModalBody').innerHTML = `
-        <div class="text-start">
-          <div class="mb-3 p-3 rounded-3" style="background:#f0f7ff;">
-            <div class="fw-bold mb-1">${d.name}</div>
-            <div class="text-muted small">${d.email}</div>
-          </div>
-          ${d.lat ? `
-          <div class="row g-2 mb-2 text-center">
-            <div class="col-6"><div class="p-2 rounded-3 bg-light"><div class="small text-muted">Latitude</div><div class="fw-bold">${d.lat.toFixed(5)}</div></div></div>
-            <div class="col-6"><div class="p-2 rounded-3 bg-light"><div class="small text-muted">Longitude</div><div class="fw-bold">${d.lng.toFixed(5)}</div></div></div>
-          </div>
-          <div class="text-muted small mb-2 text-center"><i class="bi bi-clock me-1"></i>Last Updated: ${d.updated}</div>
-          ` : ''}
-          ${mapLink}
-        </div>`;
-    });
+      body.replaceChildren();
+      const wrapper = document.createElement('div'); wrapper.className = 'text-start';
+      const identity = document.createElement('div'); identity.className = 'mb-3 p-3 rounded-3'; identity.style.background = '#f0f7ff';
+      const name = document.createElement('div'); name.className = 'fw-bold mb-1'; name.textContent = d.name || 'Tourist';
+      const email = document.createElement('div'); email.className = 'text-muted small'; email.textContent = d.email || '';
+      identity.append(name, email); wrapper.appendChild(identity);
+      if (Number.isFinite(d.lat) && Number.isFinite(d.lng)) {
+        const coords = document.createElement('p'); coords.className = 'small mb-2';
+        coords.textContent = `Latitude: ${d.lat.toFixed(5)} · Longitude: ${d.lng.toFixed(5)} · Updated: ${d.updated || 'Unknown'}`;
+        const link = document.createElement('a'); link.className = 'btn btn-primary mt-2'; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.href = `https://maps.google.com/?q=${encodeURIComponent(d.lat)},${encodeURIComponent(d.lng)}`;
+        link.textContent = 'Open in Google Maps'; wrapper.append(coords, link);
+      } else {
+        const empty = document.createElement('p'); empty.className = 'text-muted'; empty.textContent = 'Location not available yet.'; wrapper.appendChild(empty);
+      }
+      body.appendChild(wrapper);
+    })
+    .catch(error => { body.textContent = error.message; });
 }
 </script>
 {% endblock %}

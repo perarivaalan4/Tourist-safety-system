@@ -13,7 +13,6 @@
     <div class="card fade-in-up">
       <div class="card-body p-4">
         <form method="POST" novalidate>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="mb-3">
             <label class="form-label">Zone Name *</label>
             <input type="text" class="form-control" name="name" value="{{ zone.name if zone else '' }}" required placeholder="e.g. High Crime Area - Zone A">

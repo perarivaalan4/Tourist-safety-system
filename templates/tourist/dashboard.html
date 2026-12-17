@@ -7,11 +7,6 @@
     <h1 class="page-title">👋 Welcome, {{ current_user.name.split()[0] }}!</h1>
     <p class="page-subtitle">Your personal safety dashboard — Stay safe, explore confidently.</p>
   </div>
-  <div class="d-flex gap-2">
-    <button class="btn btn-danger pulse-btn" onclick="quickSOS()">
-      <i class="bi bi-alarm-fill me-1"></i> Quick SOS
-    </button>
-  </div>
 </div>
 
 <!-- Stats Row -->
@@ -63,11 +58,11 @@
 </div>
 
 <div class="row g-4">
-  <!-- Live Location & Weather -->
+  <!-- Your Location & Weather -->
   <div class="col-12 col-lg-4">
     <div class="card h-100 fade-in-up">
       <div class="card-header bg-white d-flex align-items-center gap-2 fw-semibold">
-        <i class="bi bi-geo-alt-fill text-primary"></i> Live Location & Weather
+        <i class="bi bi-geo-alt-fill text-primary"></i> Your Location & Weather
       </div>
       <div class="card-body">
         <div id="locationDisplay" class="mb-3 p-3 rounded-3" style="background:#f0f7ff;">
@@ -103,32 +98,15 @@
   <div class="col-12 col-lg-8">
     <div class="card fade-in-up">
       <div class="card-header bg-white d-flex align-items-center justify-content-between fw-semibold">
-        <span><i class="bi bi-map-fill text-primary me-2"></i>Featured Tourist Places</span>
-        <a href="{{ url_for('main.places') }}" class="btn btn-sm btn-outline-primary">View All</a>
+        <span><i class="bi bi-map-fill text-primary me-2"></i>Places to Explore</span>
+        <a href="{{ url_for('main.nearby_places') }}" class="btn btn-sm btn-outline-primary">View All</a>
       </div>
       <div class="card-body">
-        <div class="row g-3">
-          {% for place in places %}
-          <div class="col-6 col-md-4">
-            <a href="{{ url_for('main.place_detail', place_id=place.id) }}" class="text-decoration-none">
-              <div class="place-card card position-relative">
-                <img src="{{ url_for('main.uploaded_file', filename=place.image) if place.image and place.image != 'place_default.jpg' else 'https://picsum.photos/seed/'+place.name+'/300/180' }}"
-                     class="place-img" alt="{{ place.name }}" onerror="this.src='https://picsum.photos/seed/{{ place.id }}/300/180'">
-                <span class="cat-badge">{{ place.category }}</span>
-                <span class="safety-badge"><i class="bi bi-shield-check me-1"></i>{{ place.safety_score|int }}%</span>
-                <div class="card-body p-2">
-                  <div class="fw-semibold small text-dark">{{ place.name }}</div>
-                  <div class="text-muted" style="font-size:0.75rem;"><i class="bi bi-geo me-1"></i>{{ place.address[:30] if place.address else 'India' }}...</div>
-                  <div class="star-rating mt-1" style="font-size:0.75rem;">
-                    {% for i in range(5) %}<i class="bi bi-star{% if i < place.avg_rating()|int %}-fill{% endif %}"></i>{% endfor %}
-                    <span class="text-muted ms-1">({{ place.reviews|length }})</span>
-                  </div>
-                </div>
-              </div>
-            </a>
-          </div>
-          {% endfor %}
+        <div class="small text-muted mb-3" id="dashboardPlacesStatus" role="status" aria-live="polite">
+          <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+          Finding attractions near your location with Google Places...
         </div>
+        <div class="row g-3" id="dashboardPlacesGrid"></div>
       </div>
     </div>
   </div>
@@ -197,12 +175,142 @@
 </div>
 
 <script>
+// Dashboard recommendations are fetched live from Google Places (New).
+function dashboardDistanceKm(lat1, lon1, lat2, lon2) {
+  const rad = value => value * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function dashboardElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined && text !== null) element.textContent = text;
+  return element;
+}
+
+function renderDashboardPlaces(features, userLat, userLng) {
+  const grid = document.getElementById('dashboardPlacesGrid');
+  const status = document.getElementById('dashboardPlacesStatus');
+  grid.replaceChildren();
+  const places = (features || []).slice().sort((a, b) => {
+    const ar = Number(a.properties?.rating || 0), br = Number(b.properties?.rating || 0);
+    return br - ar;
+  }).slice(0, 6);
+
+  if (!places.length) {
+    status.textContent = 'No attractions were found nearby. Try the full attractions explorer or allow location access.';
+    return;
+  }
+  status.textContent = `Showing ${places.length} Google-recommended attractions near you.`;
+
+  places.forEach(feature => {
+    const props = feature.properties || {};
+    const coords = feature.geometry?.coordinates || [];
+    const lat = Number(coords[1]), lng = Number(coords[0]);
+    const cardCol = dashboardElement('div', 'col-6 col-md-4');
+    const card = dashboardElement('div', 'place-card card position-relative h-100');
+
+    if (props.photo_name) {
+      const img = dashboardElement('img', 'place-img');
+      img.src = `/api/google-place-photo?name=${encodeURIComponent(props.photo_name)}`;
+      img.alt = props.name || 'Tourist attraction';
+      img.loading = 'lazy';
+      img.onerror = () => {
+        const fallback = dashboardElement('div', 'place-img d-flex align-items-center justify-content-center bg-light text-primary');
+        fallback.style.fontSize = '2rem';
+        fallback.innerHTML = '<i class="bi bi-camera"></i>';
+        img.replaceWith(fallback);
+      };
+      card.appendChild(img);
+      const attribution = (props.photo_attributions || [])[0];
+      if (attribution && attribution.display_name) {
+        const credit = dashboardElement('div', 'small text-muted px-2 pt-1');
+        credit.style.fontSize = '0.65rem';
+        credit.textContent = `Photo: ${attribution.display_name}`;
+        if (attribution.uri && /^https?:\/\//i.test(attribution.uri)) {
+          const creditLink = dashboardElement('a', 'text-muted');
+          creditLink.href = attribution.uri;
+          creditLink.target = '_blank';
+          creditLink.rel = 'noopener noreferrer';
+          creditLink.textContent = attribution.display_name;
+          credit.replaceChildren(document.createTextNode('Photo: '), creditLink);
+        }
+        card.appendChild(credit);
+      }
+    } else {
+      const fallback = dashboardElement('div', 'place-img d-flex align-items-center justify-content-center bg-light text-primary');
+      fallback.style.fontSize = '2rem';
+      fallback.innerHTML = '<i class="bi bi-geo-alt-fill"></i>';
+      card.appendChild(fallback);
+    }
+
+    const category = dashboardElement('span', 'cat-badge', String(props.category || 'attraction').replaceAll('_', ' '));
+    card.appendChild(category);
+    const body = dashboardElement('div', 'card-body p-2');
+    body.appendChild(dashboardElement('div', 'fw-semibold small text-dark', props.name || 'Tourist attraction'));
+    const address = dashboardElement('div', 'text-muted mt-1');
+    address.style.fontSize = '0.72rem';
+    address.textContent = props.address || 'Address not available';
+    body.appendChild(address);
+    const meta = dashboardElement('div', 'd-flex align-items-center justify-content-between mt-2');
+    const rating = dashboardElement('span', 'small text-warning');
+    const ratingValue = Number(props.rating);
+    const ratingCount = props.user_rating_count == null ? NaN : Number(props.user_rating_count);
+    rating.textContent = Number.isFinite(ratingValue) && ratingValue > 0
+      ? `★ ${ratingValue.toFixed(1)}${Number.isFinite(ratingCount) ? ` · ${ratingCount.toLocaleString()} reviews` : ''}`
+      : 'Rating unavailable';
+    meta.appendChild(rating);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      meta.appendChild(dashboardElement('span', 'small text-muted', `${dashboardDistanceKm(userLat, userLng, lat, lng).toFixed(1)} km`));
+    }
+    body.appendChild(meta);
+    const actions = dashboardElement('div', 'd-flex flex-wrap gap-2 mt-2');
+    const mapsLink = dashboardElement('a', 'btn btn-sm btn-outline-secondary', 'Google Maps');
+    mapsLink.href = props.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${props.name || 'Tourist attraction'} ${props.address || ''}`)}`;
+    mapsLink.target = '_blank';
+    mapsLink.rel = 'noopener noreferrer';
+    const reviewsButton = dashboardElement('button', 'btn btn-sm btn-outline-primary',
+      `Show Google reviews${Number.isFinite(ratingCount) ? ` (${ratingCount.toLocaleString()})` : ''}`);
+    reviewsButton.type = 'button';
+    const reviewsPanel = dashboardElement('div', 'mt-2');
+    reviewsButton.setAttribute('aria-expanded', 'false');
+    reviewsPanel.setAttribute('role', 'status');
+    reviewsPanel.setAttribute('aria-live', 'polite');
+    reviewsPanel.hidden = true;
+    reviewsButton.addEventListener('click', () => {
+      window.loadGooglePlaceReviews(props.place_id, reviewsPanel, reviewsButton);
+    });
+    actions.append(mapsLink, reviewsButton);
+    body.append(actions, reviewsPanel);
+    card.appendChild(body);
+    cardCol.appendChild(card);
+    grid.appendChild(cardCol);
+  });
+}
+
+function loadDashboardPlaces(lat, lng) {
+  const status = document.getElementById('dashboardPlacesStatus');
+  fetch(`/api/nearby-places?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius=20000`)
+    .then(response => {
+      if (!response.ok) throw new Error(`Google Places request failed (${response.status})`);
+      return response.json();
+    })
+    .then(data => renderDashboardPlaces(data.features, lat, lng))
+    .catch(error => {
+      console.error('Dashboard Google Places recommendations failed:', error);
+      status.textContent = 'Google Places recommendations are temporarily unavailable. Please try the attractions explorer again shortly.';
+    });
+}
+
 // Get weather via Open-Meteo (free, no key needed)
 function loadWeatherAndLocation() {
   if (!navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(pos => {
     const lat = pos.coords.latitude, lng = pos.coords.longitude;
-    document.getElementById('coordsDisplay').innerHTML = `📍 Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+    document.getElementById('coordsDisplay').textContent = `📍 Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+    loadDashboardPlaces(lat, lng);
     document.querySelector('#locationDisplay .spinner-border').parentElement.innerHTML = `<i class="bi bi-geo-alt-fill text-success me-1"></i><strong class="small">Location Active</strong>`;
 
     // Open-Meteo free weather API
@@ -232,6 +340,7 @@ function loadWeatherAndLocation() {
   }, () => {
     document.querySelector('#locationDisplay .spinner-border').parentElement.innerHTML =
       '<i class="bi bi-geo-alt-fill text-warning me-1"></i><span class="small text-warning">Location permission denied</span>';
+    document.getElementById('dashboardPlacesStatus').textContent = 'Allow location access to see Google-recommended attractions near you.';
   });
 }
 document.addEventListener('DOMContentLoaded', loadWeatherAndLocation);

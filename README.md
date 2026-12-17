@@ -1,178 +1,53 @@
-# 🛡️ Smart Tourist Safety Monitoring & Incident Response System
-### Smart India Hackathon 2025 — Level-1 Prototype
+# SAFORA — Smart Tourist Safety Monitoring System
 
----
+Flask + MongoDB application for tourist safety, nearby essential services, SOS alerts, incident reporting, danger-zone warnings and authority monitoring.
 
-## 📋 Overview
+## Requirements
+- Python 3.10+ (3.11/3.12 recommended)
+- MongoDB Atlas or MongoDB server
+- Google Maps JavaScript API key for map views
+- Google Places API (New) key for nearby-service and attraction search
 
-A production-quality, full-stack Flask web application for monitoring tourist safety, managing incidents, and providing real-time emergency response — built for the Smart India Hackathon 2025..
+Set `GOOGLE_PLACES_API_KEY` and, optionally, `GOOGLE_PLACES_API_KEY_FALLBACK` in `.env`. Server-side Places searches, reviews and photos try the primary key first, then the fallback key; the existing Maps key is also used as a final compatibility fallback. Configure both Places keys with Places API (New) access and appropriate server-side restrictions. Google Maps JavaScript map rendering continues to use `GOOGLE_MAPS_API_KEY`.
 
----
+## Local setup
+1. Create and activate a virtual environment.
+2. Install dependencies: `pip install -r requirements.txt`.
+3. Copy `.env.example` to `.env` and configure `SECRET_KEY`, `MONGODB_URI`, `MONGODB_DB`, and API keys.
+4. Run `python app.py` (local development server; binds to 127.0.0.1).
+5. Create the first admin account: `flask --app app create-admin`.
+6. Register tourist accounts through the application.
 
-## 🚀 Quick Start
+No default administrator or tourist credentials are created. Do not reintroduce predictable demo credentials. `SEED_DEMO_DATA=1` may add sample places and danger zones in development only; it does not create user accounts.
 
-```bash
-# 1. Install dependencies
-pip install -r requirements.txt
+## Production deployment
+- Set `APP_ENV=production`.
+- Set a long, unique `SECRET_KEY` and a restricted MongoDB Atlas database user.
+- Set `COOKIE_SECURE=1` and terminate HTTPS at a trusted reverse proxy.
+- Keep `.env`, uploads and database credentials out of source control.
+- Run with Waitress, for example: `waitress-serve --listen=127.0.0.1:8080 app:app`, behind an HTTPS reverse proxy.
+- Configure firewall rules, backups, monitoring, log rotation, rate limiting at the reverse proxy, and an explicit retention policy for location and incident data.
+- Restrict MongoDB Atlas network access to the application server's egress IP where practical.
+- Review privacy notices, consent, data retention, emergency escalation and legal requirements before handling real tourist data.
 
-# 2. Configure .env with MONGODB_URI, MONGODB_DB, and SECRET_KEY.
-# Keep .env private; never commit database credentials.
+## Security and reliability changes in this revision
+- State-changing requests require a session-bound CSRF token; forms and same-origin fetch requests receive it from the shared layout.
+- Logout uses POST.
+- Inactive accounts cannot authenticate through Flask-Login.
+- Predictable demo accounts are no longer seeded; administrators are created with the interactive CLI.
+- Production requires an explicit secret key; debug mode is disabled.
+- Security response headers, safer upload names, file signature checks and an 8 MB request limit are enabled.
+- SOS input coordinates are validated, alerts are committed before admin notifications, and API failures return useful status codes.
+- Current tourist location is updated in place instead of adding a new location document every 30 seconds; old duplicate records for that tourist are pruned.
+- Danger-zone notifications are deduplicated for 30 minutes per zone.
+- Admin dashboard highlights active SOS alerts instead of mixing resolved alerts into the emergency summary.
+- Tourist navigation is simplified: nearby services is the primary nearby/safety entry point; map and nearby-place pages remain accessible through links/routes.
 
-# 3. Run the app
-python app.py
+## Important limitations before real-world deployment
+This is not a certified emergency-response platform. SOS delivery currently means the alert is stored in MongoDB and visible in the authority dashboard; it does not guarantee that an authority has received, acknowledged or acted on it. There is no SMS/telephony dispatch, push-notification service, guaranteed real-time event stream, multi-region failover, formal audit trail, comprehensive automated test suite or independent security assessment. Browser location depends on HTTPS, device permissions and connectivity. Safety scores and danger-zone checks are advisory and must not be presented as guarantees of safety.
 
-# 4. Open browser
-http://127.0.0.1:5000
-```
+Before production use, add automated integration tests against a dedicated test database, load tests, persistent rate limiting (e.g. Redis-backed), audit logging, operational alerting, formal privacy/data-retention controls and an incident-response process.
 
-The application stores its records in the MongoDB database named by
-`MONGODB_DB` (defaults to `tourist_safety`).
+### Google Places photos
 
----
-
-## 🔑 Demo Credentials
-
-| Role    | Email                       | Password     |
-|---------|-----------------------------|--------------|
-| Admin   | admin@tourism.gov.in        | Admin@123    |
-| Tourist | tourist@demo.com            | Tourist@123  |
-
----
-
-## 🗺️ Google Maps Setup
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com)
-2. Create a project → Enable **Maps JavaScript API**
-3. Get your API key
-4. Set `GOOGLE_MAPS_API_KEY` in the project's `.env` file.
-   > **Note:** The app works fully without a Maps key — map pages will show fallback UI. All other features (SOS, incidents, profiles, reports, analytics) work without Maps.
-
----
-
-## ✨ Features
-
-### 👤 Tourist Features
-| Feature | Description |
-|---------|-------------|
-| 🏠 Dashboard | Welcome card, live location, weather (Open-Meteo), safety score, recent activities |
-| 🗺️ Tourist Places | Browse, search, filter places with images, ratings, reviews |
-| 🗺️ Map & Routes | Google Maps with tourist place markers, routing, distance, ETA |
-| 🛡️ Safe Route | Danger zone detection, safety score calculator |
-| 📍 Live Location | Auto-updates GPS every 30 seconds to database |
-| 🆘 SOS Alert | One-click SOS + detailed report form, SOS history |
-| ⚠️ Incident Report | Report Accident/Theft/Scam/Medical/Lost Item with photo + GPS |
-| 📞 Emergency Contacts | CRUD contacts, primary contact flag, direct call link |
-| 🚨 Geo Fence | Auto-popup warning when entering danger zones |
-| 🏥 Nearby Services | Nearby hospitals, clinics, pharmacies, police, ATMs and fuel stations via Geoapify |
-| 🌤️ Weather | Live temperature + condition via Open-Meteo (free, no key needed) |
-| ⭐ Reviews | Add/edit/delete place reviews with star ratings |
-| ❤️ Favourites | Bookmark and manage favourite places |
-| 🔔 Notifications | Real-time alerts for SOS, incidents, geo-fence |
-| 📜 Travel History | Auto-logged place visit history |
-| 👤 Profile | Update name, phone, password |
-
-### 🔧 Admin Features
-| Feature | Description |
-|---------|-------------|
-| 📊 Dashboard | Stats cards: tourists, active, places, incidents, SOS, pending |
-| 👥 Tourist Management | View all tourists, toggle active status, view live location, delete |
-| 🗺️ Places Management | Full CRUD with image upload, safety score, coordinates |
-| ⚠️ Incident Management | View all incidents, filter by status, update status + admin note |
-| 🆘 SOS Management | Live SOS table with resolve button, map link |
-| 🚫 Danger Zones | CRUD geo-fences with map picker, risk levels |
-| 🗺️ Live Map | Real-time map of all tourist locations + danger zones |
-| 📈 Analytics | Chart.js: Tourist trends, Incident types (doughnut), SOS timeline, Popular places |
-| 📄 Reports | PDF (incidents via ReportLab) + CSV (tourists, SOS) download |
-
----
-
-## 🏗️ Project Structure
-
-```
-tourist_safety/
-├── app.py              # Flask app factory + seed data
-├── config.py           # Configuration settings
-├── models.py           # MongoDB document models
-├── routes.py           # All Flask routes/views
-├── requirements.txt    # Python dependencies
-├── uploads/            # Uploaded images
-├── templates/
-│   ├── base.html       # Base layout with sidebar + navbar
-│   ├── index.html      # Landing page
-│   ├── login.html
-│   ├── register.html
-│   ├── tourist/        # All tourist-facing pages
-│   └── admin/          # All admin pages
-└── static/
-    ├── css/style.css   # Custom styles (glassmorphism, animations)
-    └── js/main.js      # Core JS (location tracking, SOS, toasts)
-```
-
----
-
-## 🗄️ Database Models
-
-- `User` — tourists + admins with role field
-- `TouristPlace` — places with location, safety score, images
-- `LiveLocation` — periodic GPS updates from tourists
-- `SOSAlert` — emergency alerts with coordinates
-- `Incident` — reported incidents with photos
-- `DangerZone` — geo-fenced restricted areas
-- `EmergencyContact` — tourist's emergency contacts
-- `Review` — place ratings and comments
-- `Favourite` — bookmarked places
-- `TravelHistory` — auto-logged visits
-- `Notification` — in-app notification system
-
----
-
-## 📦 Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Backend | Python 3, Flask, MongoEngine, Flask-Login |
-| Database | MongoDB (MongoDB Atlas supported) |
-| Frontend | HTML5, CSS3, Bootstrap 5, Bootstrap Icons |
-| Maps | Google Maps JavaScript API |
-| Charts | Chart.js 4 |
-| Weather | Open-Meteo API (free, no key) |
-| PDF Reports | ReportLab |
-| Security | Werkzeug password hashing, Flask sessions |
-
----
-
-## 🛡️ Security
-
-- Passwords hashed with Werkzeug (PBKDF2)
-- Session-based authentication via Flask-Login
-- Admin-only routes protected with custom decorator
-- File upload validation (type + size limits)
-- CSRF protection via Flask-WTF
-
----
-
-## 📞 Emergency Numbers (India)
-
-| Number | Service |
-|--------|---------|
-| 100 | Police |
-| 101 | Fire Brigade |
-| 102 | Ambulance |
-| 112 | National Emergency |
-| 1363 | Tourist Helpline |
-| 1098 | Child Helpline |
-
----
-
-*Built for Smart India Hackathon 2025 — SafeTravel India*
-
-## Nearby Services (Geoapify)
-
-Nearby Services and Nearby Tourist Places use Geoapify for place data and keep Google Maps JavaScript API for map rendering. Geoapify requests are proxied through Flask, so the Geoapify key is not exposed in browser JavaScript.
-
-1. Copy `.env.example` to `.env` in the project root.
-2. Set `GEOAPIFY_API_KEY` in `.env` to your Geoapify key. Both nearby search pages use this key.
-3. Install dependencies with `pip install -r requirements.txt` (this includes `python-dotenv` so the `.env` file is loaded).
-4. Start the app with `py app.py`.
-
-The `.env` file is ignored by Git. Do not commit API keys. Google Maps configuration and rendering have not been migrated or replaced. Nearby service markers are inline SVG icons and do not require paid marker assets or another API.
+Nearby attractions and nearby services request `places.photos` from Places API (New). SAFORA keeps the photo resource name server-side and serves images through `/api/google-place-photo`; the Google API key is not exposed in image URLs rendered in the browser. Photo author attributions are displayed when Google supplies them. Places without a Google photo show a neutral placeholder. Ensure Places API (New) / Place Photos is enabled for each configured Places key and that the keys' restrictions allow the server-side Places requests.

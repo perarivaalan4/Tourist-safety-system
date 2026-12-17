@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>Tourist Login — SAFORA </title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
 </head>
@@ -47,8 +48,6 @@
       <p class="hint" style="margin-top:18px;text-align:center;">No account yet? <a href="{{ url_for('main.register') }}"
           style="color:var(--safety-ink);font-weight:600;">Register as a tourist</a></p>
       
-      <hr style="border:0; border-top: 1px solid var(--line); margin: 24px 0;">
-      <div style="text-align:center; font-size:0.8rem; color:var(--text-secondary);">Demo credentials: tourist@demo.com / Tourist@123</div>
     </div>
   </div>
 

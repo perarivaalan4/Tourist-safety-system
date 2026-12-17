@@ -6,3 +6,11 @@ __pycache__/
 .env
 .vscode/
 .DS_Store
+# Secrets and local runtime data
+.env.*
+!.env.example
+uploads/*
+!uploads/.gitkeep
+*.log
+.pytest_cache/
+.mypy_cache/

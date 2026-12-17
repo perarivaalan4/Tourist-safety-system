@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{% block title %}SAFORA-Tourist Safety{% endblock %} — SAFORA India</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -63,14 +63,8 @@
     <a href="{{ url_for('main.places') }}" class="nav-item {% if request.endpoint in ['main.places','main.place_detail'] %}active{% endif %}">
       <i class="bi bi-geo-alt"></i> Tourist Places
     </a>
-    <a href="{{ url_for('main.map_view') }}" class="nav-item {% if request.endpoint=='main.map_view' %}active{% endif %}">
-      <i class="bi bi-map"></i> Map & Routes
-    </a>
-    <a href="{{ url_for('main.nearby_places') }}" class="nav-item {% if request.endpoint=='main.nearby_places' %}active{% endif %}">
-      <i class="bi bi-geo-fill"></i> Nearby Places
-    </a>
-    <a href="{{ url_for('main.nearby_services') }}" class="nav-item {% if request.endpoint=='main.nearby_services' %}active{% endif %}">
-      <i class="bi bi-hospital"></i> Nearby Services
+    <a href="{{ url_for('main.nearby_services') }}" class="nav-item {% if request.endpoint in ['main.nearby_services', 'main.nearby_places', 'main.map_view'] %}active{% endif %}">
+      <i class="bi bi-hospital"></i> Nearby & Safety
     </a>
     <a href="{{ url_for('main.sos') }}" class="nav-item {% if request.endpoint=='main.sos' %}active{% endif %}">
       <i class="bi bi-alarm-fill text-danger"></i> SOS Alert
@@ -97,8 +91,7 @@
     {% endif %}
   </nav>
   <div class="sidebar-footer">
-    <form method="POST" action="{{ url_for('main.logout') }}" class="m-0">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <form action="{{ url_for('main.logout') }}" method="post" class="m-0">
       <button type="submit" class="nav-item text-danger border-0 bg-transparent w-100 text-start">
         <i class="bi bi-box-arrow-left"></i> Logout
       </button>
@@ -176,6 +169,29 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script>
+// Add session CSRF tokens to normal forms and same-origin fetch requests.
+(() => {
+  const token = document.querySelector('meta[name="csrf-token"]')?.content;
+  if (!token) return;
+  document.querySelectorAll('form').forEach(form => {
+    if ((form.method || 'get').toLowerCase() === 'post' && !form.querySelector('input[name="csrf_token"]')) {
+      const input = document.createElement('input'); input.type = 'hidden'; input.name = 'csrf_token'; input.value = token; form.appendChild(input);
+    }
+  });
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (resource, options = {}) => {
+    const url = typeof resource === 'string' ? resource : resource.url;
+    const method = (options.method || (resource instanceof Request ? resource.method : 'GET')).toUpperCase();
+    if (['POST','PUT','PATCH','DELETE'].includes(method) && url.startsWith('/') && !url.startsWith('//')) {
+      const headers = new Headers(options.headers || (resource instanceof Request ? resource.headers : {}));
+      headers.set('X-CSRFToken', token);
+      options = {...options, headers, credentials: options.credentials || 'same-origin'};
+    }
+    return originalFetch(resource, options);
+  };
+})();
+</script>
 <script src="{{ url_for('static', filename='js/main.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

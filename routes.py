@@ -1,10 +1,42 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, send_file, send_from_directory, current_app
-from flask_login import login_user, logout_user, login_required, current_user
-from models import db, User, TouristPlace, LiveLocation, SOSAlert, Incident, DangerZone, EmergencyContact, Review, Favourite, TravelHistory, Notification
-from datetime import datetime
+from datetime import datetime, timedelta
 from collections import Counter
 from functools import wraps
-import os, csv, io, math, json, urllib.parse, urllib.request, urllib.error
+import csv
+import io
+import json
+import math
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    send_from_directory,
+    url_for,
+)
+from flask_login import current_user, login_required, login_user, logout_user
+from models import (
+    CurrentLocation,
+    DangerZone,
+    EmergencyContact,
+    Favourite,
+    Incident,
+    Notification,
+    Review,
+    SOSAlert,
+    TouristPlace,
+    TravelHistory,
+    User,
+    db,
+)
 from werkzeug.utils import secure_filename
 
 main = Blueprint('main', __name__)
@@ -16,7 +48,16 @@ def allowed_file(filename):
 
 def save_upload(file, prefix='file'):
     if file and allowed_file(file.filename):
-        filename = secure_filename(f"{prefix}_{int(datetime.utcnow().timestamp())}_{file.filename}")
+        header = file.stream.read(12)
+        file.stream.seek(0)
+        valid_signatures = (header.startswith(b'\x89PNG\r\n\x1a\n') or header.startswith(b'\xff\xd8\xff') or header.startswith(b'RIFF') and header[8:12] == b'WEBP')
+        if not valid_signatures:
+            return None
+        original = secure_filename(file.filename)
+        if not original:
+            return None
+        import secrets
+        filename = secure_filename(f"{prefix}_{secrets.token_hex(12)}_{original}")
         path = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
         file.save(path)
         return filename
@@ -64,6 +105,9 @@ def register():
         if not name or not email or not password:
             flash('All fields are required.', 'danger')
             return render_template('register.html')
+        if len(name) > 100 or len(email) > 120 or '@' not in email or len(password) < 10:
+            flash('Enter valid details. Password must be at least 10 characters.', 'danger')
+            return render_template('register.html')
         if User.query.filter_by(email=email).first():
             flash('Email already registered.', 'danger')
             return render_template('register.html')
@@ -81,7 +125,7 @@ def login():
         email = request.form.get('email','').strip().lower()
         password = request.form.get('password','')
         u = User.query.filter_by(email=email).first()
-        if u and u.check_password(password):
+        if u and u.is_active_user and u.check_password(password):
             login_user(u)
             u.last_seen = datetime.utcnow()
             db.session.commit()
@@ -103,12 +147,13 @@ def logout():
 @main.route('/dashboard')
 @login_required
 def tourist_dashboard():
-    places = TouristPlace.query.limit(6).all()
+    # Dashboard recommendations are loaded live from Google Places using the
+    # visitor's browser location; do not use seeded TouristPlace records here.
     recent_incidents = Incident.query.filter_by(user_id=current_user.id).order_by('-created_at').limit(5).all()
     notifications = Notification.query.filter_by(user_id=current_user.id, is_read=False).order_by('-created_at').limit(5).all()
     fav_count = Favourite.query.filter_by(user_id=current_user.id).count()
     history_count = TravelHistory.query.filter_by(user_id=current_user.id).count()
-    return render_template('tourist/dashboard.html', places=places,
+    return render_template('tourist/dashboard.html',
                            recent_incidents=recent_incidents, notifications=notifications,
                            fav_count=fav_count, history_count=history_count)
 
@@ -222,21 +267,27 @@ def map_view():
 @login_required
 def sos():
     if request.method == 'POST':
-        lat = request.form.get('latitude')
-        lng = request.form.get('longitude')
-        msg = request.form.get('message','Emergency SOS!')
-        alert = SOSAlert(user_id=current_user.id,
-                         latitude=float(lat) if lat else None,
-                         longitude=float(lng) if lng else None,
-                         message=msg)
+        lat, lng = request.form.get('latitude'), request.form.get('longitude')
+        try:
+            lat = float(lat) if lat not in (None, '') else None
+            lng = float(lng) if lng not in (None, '') else None
+            if lat is not None and not -90 <= lat <= 90: raise ValueError()
+            if lng is not None and not -180 <= lng <= 180: raise ValueError()
+            if (lat is None) != (lng is None): raise ValueError()
+        except (TypeError, ValueError):
+            flash('Invalid location coordinates. Please try again.', 'danger')
+            return redirect(url_for('main.sos'))
+        msg = (request.form.get('message') or 'Emergency SOS!').strip()[:500]
+        alert = SOSAlert(user_id=current_user.id, latitude=lat, longitude=lng, message=msg)
         db.session.add(alert)
-        # notify all admins
-        admins = User.query.filter_by(role='admin').all()
-        for admin in admins:
-            add_notification(admin.id, f'🆘 SOS from {current_user.name}',
-                             f'{current_user.name} triggered SOS at {datetime.utcnow().strftime("%H:%M")}', 'danger')
         db.session.commit()
-        flash('SOS Alert sent! Help is on the way.', 'success')
+        admins = User.query.filter_by(role='admin', is_active_user=True).all()
+        for admin in admins:
+            Notification(user_id=admin.id, title=f'SOS from {current_user.name}',
+                         message='A tourist has triggered an emergency SOS. Open the SOS console for details.',
+                         notif_type='danger').save()
+        my_sos = SOSAlert.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
+        flash('SOS alert recorded. If you are in immediate danger, contact local emergency services too.', 'success')
         return redirect(url_for('main.sos'))
     my_sos = SOSAlert.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
     return render_template('tourist/sos.html', my_sos=my_sos)
@@ -244,16 +295,25 @@ def sos():
 @main.route('/sos/quick', methods=['POST'])
 @login_required
 def quick_sos():
-    data = request.json
-    alert = SOSAlert(user_id=current_user.id,
-                     latitude=data.get('lat'), longitude=data.get('lng'),
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data['lat']) if data.get('lat') is not None else None
+        lng = float(data['lng']) if data.get('lng') is not None else None
+        if lat is not None and not -90 <= lat <= 90: raise ValueError()
+        if lng is not None and not -180 <= lng <= 180: raise ValueError()
+        if (lat is None) != (lng is None): raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        return jsonify({'status': 'error', 'message': 'Invalid coordinates.'}), 400
+    alert = SOSAlert(user_id=current_user.id, latitude=lat, longitude=lng,
                      message='Quick SOS - Emergency!')
     db.session.add(alert)
-    admins = User.query.filter_by(role='admin').all()
-    for admin in admins:
-        add_notification(admin.id, f'🆘 QUICK SOS from {current_user.name}', f'Lat:{data.get("lat")} Lng:{data.get("lng")}', 'danger')
     db.session.commit()
-    return jsonify({'status': 'ok', 'id': alert.id})
+    admins = User.query.filter_by(role='admin', is_active_user=True).all()
+    for admin in admins:
+        Notification(user_id=admin.id, title=f'QUICK SOS from {current_user.name}',
+                     message='A tourist has triggered an emergency SOS. Open the SOS console for details.',
+                     notif_type='danger').save()
+    return jsonify({'status': 'ok', 'id': alert.id}), 201
 
 # ─── Incident Reporting ───────────────────────────────────────────────────────
 
@@ -360,21 +420,41 @@ def notif_count():
 @main.route('/location/update', methods=['POST'])
 @login_required
 def update_location():
-    data = request.json
-    loc = LiveLocation(user_id=current_user.id, latitude=data['lat'], longitude=data['lng'],
-                       accuracy=data.get('accuracy'))
-    db.session.add(loc)
+    data = request.get_json(silent=True) or {}
+    try:
+        lat, lng = float(data['lat']), float(data['lng'])
+        accuracy = float(data['accuracy']) if data.get('accuracy') is not None else None
+        if not -90 <= lat <= 90 or not -180 <= lng <= 180:
+            raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        return jsonify({'error': 'Valid latitude and longitude are required.'}), 400
+
+    # Update one current-location record per tourist. Existing historical LiveLocation
+    # documents are left untouched; this avoids destructive cleanup of older data.
+    loc = CurrentLocation.objects(user_id=current_user.id).first()
+    if loc is None:
+        loc = CurrentLocation(user_id=current_user.id, latitude=lat, longitude=lng,
+                              accuracy=accuracy, timestamp=datetime.utcnow())
+    else:
+        loc.latitude, loc.longitude, loc.accuracy = lat, lng, accuracy
+        loc.timestamp = datetime.utcnow()
+    loc.save()
     current_user.last_seen = datetime.utcnow()
-    db.session.commit()
-    # Check danger zones
+    current_user.save()
+
     zones = DangerZone.query.filter_by(is_active=True).all()
     warnings = []
-    for z in zones:
-        dist = haversine(data['lat'], data['lng'], z.latitude, z.longitude)
-        if dist <= z.radius:
-            warnings.append({'name': z.name, 'risk': z.risk_level, 'description': z.description})
-            add_notification(current_user.id, f'⚠️ Danger Zone: {z.name}',
-                             f'You entered a {z.risk_level} risk zone: {z.name}', 'warning')
+    for zone in zones:
+        distance = haversine(lat, lng, zone.latitude, zone.longitude)
+        if distance <= zone.radius:
+            warnings.append({'name': zone.name, 'risk': zone.risk_level, 'description': zone.description})
+            title = f'Danger Zone: {zone.name}'
+            recent = Notification.objects(user_id=current_user.id, title=title,
+                created_at__gte=datetime.utcnow() - timedelta(minutes=30)).first()
+            if recent is None:
+                Notification(user_id=current_user.id, title=title,
+                    message=f'You are inside a {zone.risk_level} risk zone: {zone.name}',
+                    notif_type='warning').save()
     return jsonify({'status': 'ok', 'warnings': warnings})
 
 # ─── Safe Route Check ─────────────────────────────────────────────────────────
@@ -382,10 +462,13 @@ def update_location():
 @main.route('/safe-route', methods=['POST'])
 @login_required
 def safe_route():
-    data = request.json
+    data = request.get_json(silent=True) or {}
     # Simple check: destination in danger zone?
-    dest_lat = data.get('dest_lat')
-    dest_lng = data.get('dest_lng')
+    try:
+        dest_lat, dest_lng = float(data['dest_lat']), float(data['dest_lng'])
+        if not -90 <= dest_lat <= 90 or not -180 <= dest_lng <= 180: raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        return jsonify({'error': 'Valid destination coordinates are required.'}), 400
     zones = DangerZone.query.filter_by(is_active=True).all()
     dangers = []
     for z in zones:
@@ -400,98 +483,257 @@ def safe_route():
 @main.route('/nearby-services')
 @login_required
 def nearby_services():
-    # Google Maps remains responsible for map display. Geoapify supplies POI data.
+    # Google Maps renders the map; Google Places supplies POI data.
     return render_template(
         'tourist/nearby_services.html',
         api_key=current_app.config.get('GOOGLE_MAPS_API_KEY', '')
     )
 
+def _google_places_api_keys():
+    keys = []
+    for value in (
+        current_app.config.get('GOOGLE_PLACES_API_KEY'),
+        current_app.config.get('GOOGLE_PLACES_API_KEY_FALLBACK'),
+        current_app.config.get('GOOGLE_MAPS_API_KEY'),
+    ):
+        key = value.strip() if isinstance(value, str) else ''
+        if key and key not in keys:
+            keys.append(key)
+    return keys
 
-def _geoapify_places(lat, lon, radius, dataset):
-    """Fetch Geoapify POIs server-side; return normalized GeoJSON features."""
-    api_key = current_app.config.get('GEOAPIFY_API_KEY', '')
-    if not api_key:
-        return None, (jsonify({'error': 'Geoapify API key is not configured. Add GEOAPIFY_API_KEY to your .env file.'}), 503)
+
+def _google_places(lat, lon, radius, dataset):
+    """Fetch Google Places API (New) POIs server-side and normalize them."""
+    api_keys = _google_places_api_keys()
+    if not api_keys:
+        return None, (jsonify({'error': 'Google Places API key is not configured. Add GOOGLE_PLACES_API_KEY to your .env file.'}), 503)
 
     if dataset == 'tourism':
-        categories = ','.join([
-            'tourism.attraction', 'tourism.sights', 'entertainment.museum',
-            'leisure.park'
-        ])
+        type_categories = (
+            ('tourist_attraction', 'attraction'),
+            ('museum', 'museum'),
+            ('park', 'nature'),
+        )
     else:
-        # Use documented Geoapify category identifiers. healthcare.doctor was
-        # intentionally removed because it can cause a 400 on category validation.
-        categories = ','.join([
-            'healthcare.hospital', 'healthcare.clinic_or_praxis', 'healthcare.pharmacy',
-            'service.police', 'service.financial.atm', 'service.vehicle.fuel'
-        ])
-
-    params = urllib.parse.urlencode({
-        'categories': categories,
-        'filter': f'circle:{lon},{lat},{radius}',
-        'bias': f'proximity:{lon},{lat}',
-        'limit': 100,
-        'apiKey': api_key
-    })
-    url = 'https://api.geoapify.com/v2/places?' + params
-    try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'SAFORA-Tourist-Safety/1.0'})
-        with urllib.request.urlopen(req, timeout=20) as response:
-            data = json.loads(response.read().decode('utf-8'))
-    except urllib.error.HTTPError as exc:
-        # Geoapify often returns a useful JSON explanation for HTTP 400.
-        detail = ''
-        try:
-            payload = json.loads(exc.read().decode('utf-8', errors='replace'))
-            detail = payload.get('message') or payload.get('status') or payload.get('error') or ''
-        except Exception:
-            pass
-        current_app.logger.warning('Geoapify HTTP %s (%s): %s', exc.code, dataset, detail)
-        status = 400 if exc.code == 400 else (503 if exc.code in (429, 502, 503, 504) else 502)
-        message = f'Geoapify rejected the {dataset} search (HTTP {exc.code}).'
-        if detail:
-            message += f' Details: {str(detail)[:240]}'
-        return None, (jsonify({'error': message, 'provider_status': exc.code}), status)
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        current_app.logger.warning('Geoapify %s request failed: %s', dataset, exc)
-        return None, (jsonify({'error': 'Geoapify is temporarily unavailable. Please retry shortly.'}), 503)
+        type_categories = (
+            ('hospital', 'hospital'),
+            ('pharmacy', 'pharmacy'),
+            ('police', 'police'),
+            ('atm', 'atm'),
+            ('gas_station', 'gas_station'),
+            ('lodging', 'hotel'),
+            ('restaurant', 'restaurant'),
+        )
 
     output = []
-    for feature in data.get('features', []):
-        props = feature.get('properties') or {}
-        coords = ((feature.get('geometry') or {}).get('coordinates') or [])
-        if len(coords) < 2:
-            continue
-        cats = props.get('categories') or []
-        if dataset == 'tourism':
-            if any(c.startswith('entertainment.museum') for c in cats):
-                category = 'museum'
-            elif any(c.startswith('leisure.park') for c in cats):
-                category = 'nature'
-            elif any(c.startswith(('heritage.', 'historic.')) for c in cats):
-                category = 'heritage'
-            else:
-                category = 'attraction'
-            defaults = {'attraction': 'Tourist Attraction', 'heritage': 'Heritage Site', 'nature': 'Park / Garden', 'museum': 'Museum'}
-        else:
-            if any(c.startswith(('healthcare.hospital', 'healthcare.clinic_or_praxis')) for c in cats): category = 'hospital'
-            elif any(c.startswith('healthcare.pharmacy') for c in cats): category = 'pharmacy'
-            elif any(c.startswith('service.police') for c in cats): category = 'police'
-            elif any(c.startswith('service.financial.atm') for c in cats): category = 'atm'
-            elif any(c.startswith('service.vehicle.fuel') for c in cats): category = 'gas_station'
-            else: continue
-            defaults = {'hospital':'Hospital / Clinic','pharmacy':'Pharmacy','police':'Police Station','atm':'ATM','gas_station':'Petrol Pump'}
-        output.append({
-            'properties': {
-                'id': props.get('place_id') or f"{coords[0]}:{coords[1]}",
-                'name': props.get('name') or props.get('address_line1') or defaults[category],
-                'address': props.get('formatted') or props.get('address_line2') or 'Address not available',
-                'category': category,
-                'categories': cats
+    seen = set()
+    for google_type, category in type_categories:
+        url = 'https://places.googleapis.com/v1/places:searchNearby'
+        body = json.dumps({
+            'includedTypes': [google_type],
+            'locationRestriction': {
+                'circle': {
+                    'center': {'latitude': lat, 'longitude': lon},
+                    'radius': float(radius),
+                }
             },
-            'geometry': {'coordinates': [coords[0], coords[1]]}
+            'maxResultCount': 20,
+        }).encode('utf-8')
+        # Photos are requested for both attractions and essential services.
+        # Google returns an empty/missing photos array for places without imagery.
+        field_mask = 'places.id,places.displayName,places.formattedAddress,places.location,places.types,places.rating,places.userRatingCount,places.photos'
+        data = None
+        last_http_error = None
+        last_request_error = None
+        succeeded = False
+        for api_key in api_keys:
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    headers={
+                        'Content-Type': 'application/json',
+                        'X-Goog-Api-Key': api_key,
+                        'X-Goog-FieldMask': field_mask,
+                        'User-Agent': 'SAFORA-Tourist-Safety/1.0',
+                    },
+                    method='POST',
+                )
+                with urllib.request.urlopen(req, timeout=20) as response:
+                    data = json.loads(response.read().decode('utf-8'))
+                succeeded = True
+                break
+            except urllib.error.HTTPError as exc:
+                last_http_error = exc
+                current_app.logger.warning('Google Places (New) HTTP %s (%s); trying another configured key.', exc.code, google_type)
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                last_request_error = exc
+                current_app.logger.warning('Google Places %s request failed; trying another configured key: %s', google_type, exc)
+        if not succeeded and last_http_error is not None:
+            exc = last_http_error
+            detail = ''
+            try:
+                payload = json.loads(exc.read().decode('utf-8', errors='replace'))
+                detail = payload.get('error', {}).get('message') or payload.get('message') or ''
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+            current_app.logger.warning('Google Places (New) HTTP %s (%s): %s', exc.code, google_type, detail)
+            status = 503 if exc.code in (429, 502, 503, 504) else 502
+            return None, (jsonify({'error': f'Google Places rejected the {dataset} search (HTTP {exc.code}).', 'provider_status': exc.code}), status)
+        if not succeeded:
+            current_app.logger.warning('Google Places %s request failed after trying configured keys: %s', google_type, last_request_error)
+            return None, (jsonify({'error': 'Google Places is temporarily unavailable. Please retry shortly.'}), 503)
+        if not isinstance(data, dict):
+            return None, (jsonify({'error': 'Google Places returned an invalid response.'}), 502)
+
+        for place in data.get('places', []):
+            place_id = place.get('id')
+            location = place.get('location') or {}
+            lat_value = location.get('latitude')
+            lng_value = location.get('longitude')
+            if lat_value is None or lng_value is None:
+                continue
+            unique_id = place_id or f"{lng_value}:{lat_value}:{category}"
+            if unique_id in seen:
+                continue
+            seen.add(unique_id)
+
+            google_types = place.get('types') or []
+            if dataset == 'tourism':
+                if 'museum' in google_types:
+                    result_category = 'museum'
+                elif 'park' in google_types:
+                    result_category = 'nature'
+                else:
+                    result_category = category
+            else:
+                result_category = category
+
+            defaults = {
+                'hospital': 'Hospital / Clinic',
+                'pharmacy': 'Pharmacy',
+                'police': 'Police Station',
+                'atm': 'ATM',
+                'gas_station': 'Petrol Pump',
+                'hotel': 'Hotel',
+                'restaurant': 'Restaurant',
+            }
+            labels = {
+                'attraction': 'Tourist Attraction',
+                'heritage': 'Heritage Site',
+                'nature': 'Park / Garden',
+                'museum': 'Museum',
+            }
+            photos = place.get('photos') or []
+            first_photo = next((photo for photo in photos if isinstance(photo, dict) and photo.get('name')), {})
+            photo_attributions = [
+                {
+                    'display_name': item.get('displayName'),
+                    'uri': item.get('uri'),
+                }
+                for item in (first_photo.get('authorAttributions') or [])
+                if isinstance(item, dict) and item.get('displayName')
+            ]
+            output.append({
+                'properties': {
+                    'id': unique_id,
+                    'name': (
+                        (place.get('displayName') or {}).get('text')
+                        or labels.get(result_category)
+                        or defaults.get(result_category)
+                        or 'Place'
+                    ),
+                    'address': place.get('formattedAddress') or 'Address not available',
+                    'category': result_category,
+                    'categories': google_types,
+                    'rating': place.get('rating'),
+                    'user_rating_count': place.get('userRatingCount'),
+                    'place_id': place_id,
+                    'photo_name': first_photo.get('name'),
+                    'photo_attributions': photo_attributions,
+                    'google_maps_url': f"https://www.google.com/maps/place/?q=place_id:{place_id}" if place_id else None,
+                },
+                'geometry': {'coordinates': [float(lng_value), float(lat_value)]}
+            })
+    return {'features': output, 'count': len(output), 'provider': 'Google Places'}, None
+
+
+def _google_place_reviews(place_id):
+    """Fetch current Google Places rating and reviews for one place."""
+    api_keys = _google_places_api_keys()
+    if not api_keys:
+        return None, (jsonify({'error': 'Google Places API key is not configured.'}), 503)
+
+    url = 'https://places.googleapis.com/v1/places/' + urllib.parse.quote(place_id, safe='')
+    data = None
+    last_http_error = None
+    last_request_error = None
+    succeeded = False
+    for api_key in api_keys:
+        req = urllib.request.Request(
+            url,
+            headers={
+                'X-Goog-Api-Key': api_key,
+                'X-Goog-FieldMask': 'rating,userRatingCount,reviews',
+                'User-Agent': 'SAFORA-Tourist-Safety/1.0',
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                data = json.loads(response.read().decode('utf-8'))
+            succeeded = True
+            break
+        except urllib.error.HTTPError as exc:
+            last_http_error = exc
+            current_app.logger.warning('Google Places review request failed (HTTP %s); trying another configured key.', exc.code)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            last_request_error = exc
+            current_app.logger.warning('Google Places review request failed; trying another configured key: %s', exc)
+    if not succeeded and last_http_error is not None:
+        exc = last_http_error
+        current_app.logger.warning('Google Places review request failed (HTTP %s).', exc.code)
+        status = 503 if exc.code in (429, 502, 503, 504) else 502
+        return None, (jsonify({'error': f'Google Places rejected the reviews request (HTTP {exc.code}).'}), status)
+    if not succeeded:
+        current_app.logger.warning('Google Places review request failed after trying configured keys: %s', last_request_error)
+        return None, (jsonify({'error': 'Google Places reviews are temporarily unavailable. Please retry shortly.'}), 503)
+    if not isinstance(data, dict):
+        return None, (jsonify({'error': 'Google Places returned an invalid reviews response.'}), 502)
+
+    reviews = []
+    for review in data.get('reviews') or []:
+        if not isinstance(review, dict):
+            continue
+        author = review.get('authorAttribution') or {}
+        review_text = review.get('text') or {}
+        reviews.append({
+            'rating': review.get('rating'),
+            'text': review_text.get('text') if isinstance(review_text, dict) else '',
+            'relative_publish_time': review.get('relativePublishTimeDescription'),
+            'author_name': author.get('displayName') if isinstance(author, dict) else None,
+            'author_uri': author.get('uri') if isinstance(author, dict) else None,
+            'google_maps_uri': review.get('googleMapsUri'),
         })
-    return {'features': output, 'count': len(output), 'provider': 'Geoapify'}, None
+
+    return {
+        'rating': data.get('rating'),
+        'user_rating_count': data.get('userRatingCount'),
+        'reviews': reviews,
+    }, None
+
+
+@main.route('/api/google-place-reviews')
+@login_required
+def api_google_place_reviews():
+    place_id = request.args.get('place_id', '').strip()
+    if (not place_id or len(place_id) > 256 or place_id in ('.', '..')
+            or '/' in place_id or '\\' in place_id
+            or any(ord(character) < 32 for character in place_id)):
+        return jsonify({'error': 'A valid Google Place ID is required.'}), 400
+    data, error_response = _google_place_reviews(place_id)
+    if error_response:
+        return error_response
+    return jsonify(data)
 
 
 def _nearby_api(dataset):
@@ -504,10 +746,52 @@ def _nearby_api(dataset):
         return jsonify({'error': 'Valid latitude, longitude and radius are required.'}), 400
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return jsonify({'error': 'Coordinates are outside valid ranges.'}), 400
-    data, error_response = _geoapify_places(lat, lon, radius, dataset)
+    data, error_response = _google_places(lat, lon, radius, dataset)
     if error_response:
         return error_response
     return jsonify(data)
+
+
+@main.route('/api/google-place-photo')
+@login_required
+def api_google_place_photo():
+    """Proxy a Google Places photo so the API key stays server-side."""
+    photo_name = request.args.get('name', '').strip()
+    if not photo_name.startswith('places/') or '/photos/' not in photo_name or '..' in photo_name:
+        return jsonify({'error': 'Invalid Google Places photo reference.'}), 400
+    api_keys = _google_places_api_keys()
+    if not api_keys:
+        return jsonify({'error': 'Google Places API key is not configured.'}), 503
+    image_data = None
+    content_type = 'image/jpeg'
+    last_http_error = None
+    last_request_error = None
+    for api_key in api_keys:
+        photo_url = 'https://places.googleapis.com/v1/' + urllib.parse.quote(photo_name, safe='/') + '/media?maxWidthPx=640&key=' + urllib.parse.quote(api_key, safe='')
+        try:
+            req = urllib.request.Request(photo_url, headers={'User-Agent': 'SAFORA-Tourist-Safety/1.0'})
+            with urllib.request.urlopen(req, timeout=20) as response:
+                image_data = response.read(5 * 1024 * 1024 + 1)
+                content_type = response.headers.get('Content-Type', 'image/jpeg').split(';', 1)[0].lower()
+            break
+        except urllib.error.HTTPError as exc:
+            last_http_error = exc
+            current_app.logger.warning('Google Places photo request failed (HTTP %s); trying another configured key.', exc.code)
+        except (urllib.error.URLError, TimeoutError) as exc:
+            last_request_error = exc
+            current_app.logger.warning('Google Places photo request failed; trying another configured key: %s', exc)
+    if image_data is None and last_http_error is not None:
+        current_app.logger.warning('Google Places photo request failed after trying configured keys (HTTP %s).', last_http_error.code)
+        return jsonify({'error': f'Google Places photo request failed (HTTP {last_http_error.code}). Check Places API (New) photo access and key restrictions.'}), 502
+    if image_data is None:
+        current_app.logger.warning('Google Places photo request failed after trying configured keys: %s', last_request_error)
+        return jsonify({'error': 'Photo temporarily unavailable.'}), 502
+    if len(image_data) > 5 * 1024 * 1024 or not content_type.startswith('image/'):
+        current_app.logger.warning('Google Places photo endpoint returned non-image content type: %s', content_type)
+        return jsonify({'error': 'Google Places did not return an image. Check Places API (New) photo access and API key restrictions.'}), 502
+    result = send_file(io.BytesIO(image_data), mimetype=content_type, max_age=86400)
+    result.headers['X-Content-Type-Options'] = 'nosniff'
+    return result
 
 
 @main.route('/api/nearby-services')
@@ -526,7 +810,7 @@ def api_nearby_places():
 @main.route('/nearby-places')
 @login_required
 def nearby_places():
-    # Tourist attractions are discovered live from Geoapify using visitor GPS.
+    # Tourist attractions are discovered live from Google Places using visitor GPS.
     return render_template(
         'tourist/nearby_places.html',
         api_key=current_app.config.get('GOOGLE_MAPS_API_KEY', '')
@@ -561,7 +845,7 @@ def admin_dashboard():
     total_places = TouristPlace.query.count()
     total_incidents = Incident.query.count()
     active_sos = SOSAlert.query.filter_by(status='active').count()
-    recent_sos = SOSAlert.query.order_by('-created_at').limit(5).all()
+    recent_sos = SOSAlert.query.filter_by(status='active').order_by('-created_at').limit(5).all()
     recent_incidents = Incident.query.order_by('-created_at').limit(5).all()
     pending_incidents = Incident.query.filter_by(status='pending').count()
     return render_template('admin/dashboard.html',
@@ -602,7 +886,7 @@ def delete_tourist(uid):
 @admin_required
 def tourist_location(uid):
     u = User.query.get_or_404(uid)
-    loc = LiveLocation.query.filter_by(user_id=uid).order_by('-timestamp').first()
+    loc = CurrentLocation.query.filter_by(user_id=uid).first()
     return jsonify({
         'name': u.name, 'email': u.email,
         'lat': loc.latitude if loc else None,
@@ -709,7 +993,7 @@ def update_incident(iid):
 @login_required
 @admin_required
 def admin_sos():
-    sos_alerts = SOSAlert.query.order_by('-created_at').all()
+    sos_alerts = SOSAlert.query.order_by('status', '-created_at').all()
     return render_template('admin/sos.html', sos_alerts=sos_alerts)
 
 @main.route('/admin/sos/<int:sid>/resolve', methods=['POST'])
@@ -791,7 +1075,7 @@ def admin_live_map():
     tourists = User.query.filter_by(role='tourist').all()
     tourist_data = []
     for t in tourists:
-        loc = LiveLocation.query.filter_by(user_id=t.id).order_by('-timestamp').first()
+        loc = CurrentLocation.query.filter_by(user_id=t.id).first()
         tourist_data.append({
             'id': t.id, 'name': t.name, 'email': t.email,
             'lat': loc.latitude if loc else None,
@@ -915,6 +1199,7 @@ def report_sos_csv():
 
 # Serve uploaded files
 @main.route('/uploads/<filename>')
+@login_required
 def uploaded_file(filename):
     return send_from_directory(current_app.config['UPLOAD_FOLDER'], filename)
 
