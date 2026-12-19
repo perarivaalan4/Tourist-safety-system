@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }}{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-center" style="min-height:60vh;">
+  <div class="card text-center p-4 p-md-5" style="max-width:480px;width:100%;">
+    <div class="display-4 fw-bold text-primary mb-2">{{ code }}</div>
+    <h2 class="h4 fw-bold mb-2">{{ title }}</h2>
+    <p class="text-muted mb-4">{{ message }}</p>
+    <div class="d-flex justify-content-center gap-2">
+      <a href="{{ url_for('main.index') }}" class="btn btn-primary">Go home</a>
+      <button type="button" class="btn btn-outline-secondary" onclick="history.back()">Go back</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block public_content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
+<div class="auth-wrap">
+  <div class="auth-card" style="text-align:center;">
+    <div style="font-size:3rem;font-weight:800;color:#2879e8;line-height:1;">{{ code }}</div>
+    <h2 style="margin:12px 0 8px;">{{ title }}</h2>
+    <p class="hint" style="margin-bottom:24px;">{{ message }}</p>
+    <a href="{{ url_for('main.index') }}" class="btn btn-primary btn-lg">Return to SAFORA</a>
+  </div>
+</div>
+{% endblock %}

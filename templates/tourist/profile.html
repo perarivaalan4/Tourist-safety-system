@@ -22,7 +22,7 @@
       </div>
     </div>
     <div class="card fade-in-up">
-      <div class="card-header bg-white fw-semibold"><i class="bi bi-pencil-fill me-2 text-primary"></i>Update Profile</div>
+      <div class="card-header fw-semibold"><i class="bi bi-pencil-fill me-2 text-primary"></i>Update Profile</div>
       <div class="card-body p-4">
         <form method="POST">
           <div class="mb-3">
@@ -40,9 +40,13 @@
           </div>
           <hr>
           <h6 class="fw-semibold mb-3">Change Password</h6>
+          <div class="mb-3">
+            <label class="form-label">Current Password (required only when changing password)</label>
+            <input type="password" class="form-control" name="current_password" placeholder="Current password..." autocomplete="current-password">
+          </div>
           <div class="mb-4">
             <label class="form-label">New Password (leave blank to keep current)</label>
-            <input type="password" class="form-control" name="new_password" placeholder="New password..." minlength="6">
+            <input type="password" class="form-control" name="new_password" placeholder="Minimum 10 characters..." minlength="10" autocomplete="new-password">
           </div>
           <button type="submit" class="btn btn-primary w-100 fw-bold py-2">
             <i class="bi bi-check-circle me-2"></i>Update Profile

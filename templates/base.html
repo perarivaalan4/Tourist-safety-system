@@ -1,9 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{% block title %}SAFORA-Tourist Safety{% endblock %} — SAFORA India</title>
+<meta name="theme-color" content="#0d1116">
+<title>{% block title %}SAFORA — Tourist Safety{% endblock %} | SAFORA India</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='images/safora.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -13,18 +18,20 @@
 <body>
 
 {% if current_user.is_authenticated %}
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
 <!-- Sidebar -->
-<div class="sidebar" id="sidebar">
-  <div class="sidebar-brand">
-    <i class="bi bi-shield-check-fill text-warning fs-4"></i>
+<aside class="sidebar" id="sidebar">
+  <a href="{{ url_for('main.index') }}" class="sidebar-brand">
+    <i class="bi bi-shield-check-fill text-primary fs-4"></i>
     <span class="ms-2 fw-bold">SAFORA</span>
-    <span class="badge bg-warning text-dark ms-1" style="font-size:9px">INDIA</span>
-  </div>
+    <span class="badge rounded-pill ms-auto" style="font-size:10px;background:rgba(40,121,232,.18);color:#8cc2ff;border:1px solid rgba(40,121,232,.35);">INDIA</span>
+  </a>
   <div class="sidebar-user">
     <div class="user-avatar">{{ current_user.name[0].upper() }}</div>
-    <div class="ms-2">
-      <div class="fw-semibold text-white small">{{ current_user.name }}</div>
-      <div class="text-muted" style="font-size:11px">{{ current_user.role|capitalize }}</div>
+    <div class="min-w-0">
+      <div class="fw-semibold text-white small text-truncate">{{ current_user.name }}</div>
+      <div class="text-muted" style="font-size:11px">{{ current_user.role|capitalize }} Account</div>
     </div>
   </div>
   <nav class="sidebar-nav">
@@ -60,8 +67,8 @@
     <a href="{{ url_for('main.tourist_dashboard') }}" class="nav-item {% if request.endpoint=='main.tourist_dashboard' %}active{% endif %}">
       <i class="bi bi-house"></i> Dashboard
     </a>
-    <a href="{{ url_for('main.places') }}" class="nav-item {% if request.endpoint in ['main.places','main.place_detail'] %}active{% endif %}">
-      <i class="bi bi-geo-alt"></i> Tourist Places
+    <a href="{{ url_for('main.places') }}" class="nav-item {% if request.endpoint in ['main.places','main.place_detail','main.discover_destination'] %}active{% endif %}">
+      <i class="bi bi-compass"></i> Explore Places
     </a>
     <a href="{{ url_for('main.nearby_services') }}" class="nav-item {% if request.endpoint in ['main.nearby_services', 'main.nearby_places', 'main.map_view'] %}active{% endif %}">
       <i class="bi bi-hospital"></i> Nearby & Safety
@@ -83,7 +90,7 @@
     </a>
     <a href="{{ url_for('main.notifications') }}" class="nav-item {% if request.endpoint=='main.notifications' %}active{% endif %}">
       <i class="bi bi-bell"></i> Notifications
-      {% if unread_count > 0 %}<span class="badge bg-danger ms-1">{{ unread_count }}</span>{% endif %}
+      {% if unread_count > 0 %}<span class="badge bg-danger rounded-pill ms-auto">{{ unread_count }}</span>{% endif %}
     </a>
     <a href="{{ url_for('main.profile') }}" class="nav-item {% if request.endpoint=='main.profile' %}active{% endif %}">
       <i class="bi bi-person-circle"></i> Profile
@@ -97,23 +104,23 @@
       </button>
     </form>
   </div>
-</div>
+</aside>
 
 <!-- Main Content -->
 <div class="main-content" id="main-content">
   <!-- Top Navbar -->
-  <nav class="top-navbar">
-    <button class="btn btn-sm sidebar-toggle" id="sidebarToggle">
+  <header class="top-navbar">
+    <button class="btn sidebar-toggle" id="sidebarToggle" aria-label="Toggle navigation">
       <i class="bi bi-list fs-5"></i>
     </button>
     <div class="d-flex align-items-center gap-3 ms-auto">
       {% if current_user.role == 'tourist' %}
-      <button class="btn btn-danger btn-sm sos-btn pulse-btn" onclick="quickSOS()">
+      <button class="btn btn-sm sos-btn pulse-btn" onclick="quickSOS()">
         <i class="bi bi-alarm-fill me-1"></i> SOS
       </button>
       {% endif %}
-      <a href="{% if current_user.role=='admin' %}{{ url_for('main.admin_dashboard') }}{% else %}{{ url_for('main.notifications') }}{% endif %}" class="nav-icon position-relative">
-        <i class="bi bi-bell fs-5"></i>
+      <a href="{% if current_user.role=='admin' %}{{ url_for('main.admin_dashboard') }}{% else %}{{ url_for('main.notifications') }}{% endif %}" class="nav-icon position-relative" aria-label="Notifications">
+        <i class="bi bi-bell"></i>
         {% if unread_count > 0 %}
         <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:9px">{{ unread_count }}</span>
         {% endif %}
@@ -123,9 +130,9 @@
         <span class="d-none d-md-inline">{{ current_user.name }}</span>
       </div>
     </div>
-  </nav>
+  </header>
 
-  <div class="page-content">
+  <main class="page-content">
     <!-- Flash messages -->
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
@@ -133,26 +140,25 @@
         <div class="alert alert-{{ cat }} alert-dismissible fade show shadow-sm" role="alert">
           <i class="bi bi-{% if cat=='success' %}check-circle{% elif cat=='danger' %}x-circle{% elif cat=='warning' %}exclamation-triangle{% else %}info-circle{% endif %} me-2"></i>
           {{ msg }}
-          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
         {% endfor %}
       {% endif %}
     {% endwith %}
 
     {% block content %}{% endblock %}
-  </div>
+  </main>
 </div>
 
 {% else %}
-<!-- Public page content -->
 {% block public_content %}{% endblock %}
 {% endif %}
 
 <!-- Geo Fence Warning Modal -->
-<div class="modal fade" id="geoFenceModal" tabindex="-1">
+<div class="modal fade" id="geoFenceModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-danger">
-      <div class="modal-header bg-danger text-white">
+      <div class="modal-header bg-danger text-white border-0">
         <h5 class="modal-title"><i class="bi bi-exclamation-octagon me-2"></i>Danger Zone Alert!</h5>
       </div>
       <div class="modal-body text-center py-4" id="geoFenceBody">
@@ -161,7 +167,7 @@
         <p class="lead">You are entering a restricted / danger area.</p>
         <div id="geoFenceDetails"></div>
       </div>
-      <div class="modal-footer justify-content-center">
+      <div class="modal-footer justify-content-center border-0">
         <button class="btn btn-danger" data-bs-dismiss="modal">I Understand — Proceed Carefully</button>
       </div>
     </div>
@@ -170,6 +176,20 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
 <script>
+// Mobile sidebar backdrop control
+(() => {
+  const sidebar = document.getElementById('sidebar');
+  const toggle = document.getElementById('sidebarToggle');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!sidebar || !toggle || !backdrop) return;
+  const closeMenu = () => { sidebar.classList.remove('show'); backdrop.classList.remove('show'); };
+  toggle.addEventListener('click', () => {
+    const open = sidebar.classList.toggle('show');
+    backdrop.classList.toggle('show', open);
+  });
+  backdrop.addEventListener('click', closeMenu);
+})();
+
 // Add session CSRF tokens to normal forms and same-origin fetch requests.
 (() => {
   const token = document.querySelector('meta[name="csrf-token"]')?.content;

@@ -1,4 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 import re
 
 import mongoengine
@@ -26,7 +30,7 @@ class QueryProxy:
         ]
         return QueryProxy(
             self.model,
-            self.model.objects(__raw__={"$or": conditions}),
+            self.queryset.filter(__raw__={"$or": conditions}),
         )
 
     def order_by(self, field):
@@ -138,8 +142,8 @@ class User(UserMixin, BaseDocument):
     role = StringField(default="tourist", max_length=10)
     is_active_user = BooleanField(default=True)
     profile_pic = StringField(default="default.png", max_length=255)
-    created_at = DateTimeField(default=datetime.utcnow)
-    last_seen = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
+    last_seen = DateTimeField(default=utcnow)
 
     @property
     def is_active(self):
@@ -202,7 +206,7 @@ class TouristPlace(BaseDocument):
     entry_fee = StringField(default="Free", max_length=50)
     timing = StringField(max_length=100)
     contact = StringField(max_length=50)
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
 
     @property
     def reviews(self):
@@ -230,7 +234,7 @@ class LiveLocation(BaseDocument):
     latitude = FloatField(required=True)
     longitude = FloatField(required=True)
     accuracy = FloatField()
-    timestamp = DateTimeField(default=datetime.utcnow)
+    timestamp = DateTimeField(default=utcnow)
 
     @property
     def user(self):
@@ -248,7 +252,7 @@ class CurrentLocation(BaseDocument):
     latitude = FloatField(required=True)
     longitude = FloatField(required=True)
     accuracy = FloatField()
-    timestamp = DateTimeField(default=datetime.utcnow)
+    timestamp = DateTimeField(default=utcnow)
 
     @property
     def user(self):
@@ -263,7 +267,7 @@ class SOSAlert(BaseDocument):
     longitude = FloatField()
     message = StringField(default="Emergency SOS Alert!")
     status = StringField(default="active", max_length=20)
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
     resolved_at = DateTimeField()
     resolved_by = IntField()
 
@@ -282,8 +286,8 @@ class Incident(BaseDocument):
     longitude = FloatField()
     photo = StringField(max_length=255)
     status = StringField(default="pending", max_length=20)
-    created_at = DateTimeField(default=datetime.utcnow)
-    updated_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
+    updated_at = DateTimeField(default=utcnow)
     admin_note = StringField()
 
     @property
@@ -301,7 +305,7 @@ class DangerZone(BaseDocument):
     radius = FloatField(default=500)
     risk_level = StringField(default="medium", max_length=20)
     is_active = BooleanField(default=True)
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
 
 
 class EmergencyContact(BaseDocument):
@@ -313,7 +317,7 @@ class EmergencyContact(BaseDocument):
     relation = StringField(max_length=50)
     email = StringField(max_length=120)
     is_primary = BooleanField(default=False)
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
 
 
 class Review(BaseDocument):
@@ -323,7 +327,7 @@ class Review(BaseDocument):
     place_id = IntField(required=True)
     rating = IntField(required=True)
     comment = StringField()
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
 
     @property
     def user(self):
@@ -342,7 +346,7 @@ class Favourite(BaseDocument):
 
     user_id = IntField(required=True)
     place_id = IntField(required=True)
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
 
     @property
     def place(self):
@@ -354,7 +358,7 @@ class TravelHistory(BaseDocument):
 
     user_id = IntField(required=True)
     place_id = IntField(required=True)
-    visited_at = DateTimeField(default=datetime.utcnow)
+    visited_at = DateTimeField(default=utcnow)
 
     @property
     def place(self):
@@ -369,7 +373,7 @@ class Notification(BaseDocument):
     message = StringField()
     notif_type = StringField(default="info", max_length=30)
     is_read = BooleanField(default=False)
-    created_at = DateTimeField(default=datetime.utcnow)
+    created_at = DateTimeField(default=utcnow)
 
 
 DOCUMENT_MODELS = (

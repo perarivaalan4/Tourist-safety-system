@@ -1,21 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0d1116">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <title>Tourist Login — SAFORA </title>
+  <title>Log in — SAFORA</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/safora.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
 </head>
-
 <body>
 
   <nav class="nav">
     <div class="container">
       <a href="{{ url_for('main.index') }}" class="brand"><span class="dot"></span> SAFORA</a>
       <div class="nav-links">
-        <a href="{{ url_for('main.register') }}">New here? Register</a>
+        <a href="{{ url_for('main.register') }}" class="auth-link">Create account</a>
       </div>
     </div>
   </nav>
@@ -23,34 +27,34 @@
   <div class="auth-wrap">
     <div class="auth-card">
       <div class="auth-head">
-        <span class="eyebrow">Tourist login</span>
+        <span class="eyebrow"><i class="bi bi-shield-lock"></i> Secure sign in</span>
         <h2>Welcome back</h2>
+        <p class="hint" style="margin:6px 0 0;">Sign in to your tourist or authority account.</p>
       </div>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           {% for cat, msg in messages %}
-            <div style="color:red; margin-bottom: 1rem; font-size: 0.9rem; font-weight: 500;">{{ msg }}</div>
+            <div class="flash-msg {{ cat }}" role="alert">{{ msg }}</div>
           {% endfor %}
         {% endif %}
       {% endwith %}
       <form id="loginForm" method="POST" action="{{ url_for('main.login') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field">
-          <label for="email">Email</label>
-          <input type="email" name="email" id="email" required placeholder="you@example.com">
+          <label for="email">Email address</label>
+          <input type="email" name="email" id="email" required autocomplete="email" placeholder="you@example.com">
         </div>
         <div class="field">
           <label for="password">Password</label>
-          <input type="password" name="password" id="password" required placeholder="Your password">
+          <input type="password" name="password" id="password" required autocomplete="current-password" placeholder="Enter your password">
         </div>
-        <button type="submit" class="btn btn-primary btn-block btn-lg">Log in</button>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:8px;">Log in</button>
       </form>
-      <p class="hint" style="margin-top:18px;text-align:center;">No account yet? <a href="{{ url_for('main.register') }}"
-          style="color:var(--safety-ink);font-weight:600;">Register as a tourist</a></p>
-      
+      <p class="hint" style="margin-top:20px;text-align:center;">
+        New to SAFORA? <a href="{{ url_for('main.register') }}" style="color:#8cc2ff;font-weight:600;">Create a tourist account</a>
+      </p>
     </div>
   </div>
 
 </body>
-
 </html>

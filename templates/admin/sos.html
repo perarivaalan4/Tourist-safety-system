@@ -28,7 +28,7 @@
         </thead>
         <tbody>
           {% for s in sos_alerts %}
-          <tr id="sos-row-{{ s.id }}" {% if s.status == 'active' %}style="background:#fff5f5;"{% endif %}>
+          <tr id="sos-row-{{ s.id }}" {% if s.status == 'active' %}class="sos-row-active"{% endif %}>
             <td class="small text-muted">{{ s.id }}</td>
             <td>
               <div class="fw-semibold small">{{ s.user.name }}</div>

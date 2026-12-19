@@ -22,9 +22,9 @@
           <tr>
             <td>
               <div class="d-flex align-items-center gap-2">
-                <img src="{{ url_for('main.uploaded_file', filename=p.image) if p.image and p.image != 'place_default.jpg' else 'https://picsum.photos/seed/'+p.name|urlencode+'/48/48' }}"
+                <img src="{{ url_for('main.uploaded_file', filename=p.image) if p.image and p.image != 'place_default.jpg' else url_for('static', filename='images/safora.png') }}"
                      style="width:44px;height:44px;border-radius:10px;object-fit:cover;"
-                     onerror="this.src='https://picsum.photos/seed/admin{{ p.id }}/48/48'" alt="">
+                     onerror="this.src='{{ url_for('static', filename='images/safora.png') }}'" alt="">
                 <div>
                   <div class="fw-semibold small">{{ p.name }}</div>
                   <div class="text-muted" style="font-size:0.72rem;">{{ p.address[:40] if p.address else '' }}</div>

@@ -6,8 +6,8 @@
   .service-card { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
   .service-card:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12); }
   .service-distance { color: #198754; font-weight: 600; }
-  .service-photo { width:100%; height:155px; object-fit:cover; background:#f1f5f9; display:block; }
-  .service-photo-fallback { height:155px; display:flex; align-items:center; justify-content:center; background:#f1f5f9; color:#64748b; font-size:2rem; }
+  .service-photo { width:100%; height:155px; object-fit:cover; background:#222a33; display:block; }
+  .service-photo-fallback { height:155px; display:flex; align-items:center; justify-content:center; background:#222a33; color:#93a1ae; font-size:2rem; }
 </style>
 {% endblock %}
 
@@ -57,7 +57,7 @@
 </div>
 
 <div class="card fade-in-up">
-  <div class="card-header bg-white fw-semibold">
+  <div class="card-header fw-semibold">
     <i class="bi bi-map text-primary me-2"></i>Nearby Map
     <span class="text-muted fw-normal small ms-2" id="mapStatus">Waiting for location</span>
   </div>

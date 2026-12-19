@@ -1,26 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0d1116">
   <title>SAFORA — Smart Tourist Safety System</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/safora.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
-   <link rel="icon" type="image/png"
-          href="{{ url_for('static', filename='images/safora.png') }}">
 </head>
-
 <body>
 
   <nav class="nav">
     <div class="container">
-      <a href="{{ url_for('main.index') }}" class="brand"><span class="dot"></span> SAFORA </a>
+      <a href="{{ url_for('main.index') }}" class="brand"><span class="dot"></span> SAFORA</a>
       <div class="nav-links">
-        <a href="{{ url_for('main.index') }}#journey">How it works</a>
-        <a href="{{ url_for('main.index') }}#features">Features</a>
-        <a href="{{ url_for('main.login') }}">Tourist login</a>
-        <a href="{{ url_for('main.login') }}">Authority login</a>
-        <a href="{{ url_for('main.register') }}" class="nav-cta">Create an account</a>
+        <a href="#journey">How it works</a>
+        <a href="#features">Features</a>
+        <a href="{{ url_for('main.login') }}" class="auth-link">Log in</a>
+        <a href="{{ url_for('main.register') }}" class="nav-cta">Create account</a>
       </div>
     </div>
   </nav>
@@ -28,35 +29,39 @@
   <header class="hero">
     <div class="container hero-grid">
       <div>
-        <span class="eyebrow">Digital Tourist Safety Platform</span>
-        <h1>Travel freely. Stay traceable only when it matters.</h1>
-        <p class="lead">SAFORA helps tourists discover essential nearby services, receive warnings for configured danger zones, and send SOS alerts with available location details. Authority users can review alerts, manage incidents and monitor the latest submitted tourist locations.</p>
+        <span class="eyebrow"><i class="bi bi-shield-check"></i> Google-Powered Tourist Safety</span>
+        <h1>Explore freely. Stay connected when it matters.</h1>
+        <p class="lead">SAFORA pairs live Google Maps and Google Places discovery with instant SOS alerts, danger-zone monitoring, and authority response dashboards — built for safer travel across India.</p>
         <div class="hero-actions">
-          <a href="{{ url_for('main.register') }}" class="btn btn-primary btn-lg">Register as a tourist</a>
-          <a href="{{ url_for('main.login') }}" class="btn btn-outline btn-lg">I'm an authority official</a>
+          <a href="{{ url_for('main.register') }}" class="btn btn-primary btn-lg">Get started <i class="bi bi-arrow-right"></i></a>
+          <a href="{{ url_for('main.login') }}" class="btn btn-outline btn-lg">Authority & tourist login</a>
         </div>
-        <p class="hint" style="margin-top:18px;">Registration, login and location data are handled by the Flask backend.</p>
+        <p class="hint" style="margin-top:18px;"><i class="bi bi-lock-fill"></i> Permission-based location sharing. Your coordinates are only sent when you allow it.</p>
       </div>
-      <div class="id-card-wrap">
+      <div>
         <div class="id-card">
-          <div class="id-card-notch"></div>
           <div class="id-card-top">
-            <span class="id-card-brand">SAFORA SAFETY PROFILE</span>
-            <span class="id-status"><span class="pulse"></span>Account demo</span>
+            <span class="id-card-brand">SAFORA SAFETY MONITOR</span>
+            <span class="id-status"><span class="pulse"></span>Active</span>
           </div>
-          <div class="id-card-name">Tourist safety overview</div>
-          <div class="id-card-sub">Location sharing is permission-based</div>
+          <div class="id-card-name">India Travel Safety</div>
+          <div class="id-card-sub">Live Google Places · Danger-zone alerts · One-tap SOS</div>
           <div class="id-card-row">
             <div>
-              <div class="id-card-label">Profile</div>
-              <div class="id-card-id">SOS · Services · Safety</div>
+              <div class="id-card-label">Coverage</div>
+              <div class="id-card-id">Hospitals · Police · ATMs</div>
             </div>
             <div style="text-align:right;">
-              <div class="id-card-label">Response</div>
-              <div class="id-card-id" style="font-size:.85rem;">Authority console</div>
+              <div class="id-card-label">Escalation</div>
+              <div class="id-card-id">Authority console</div>
             </div>
           </div>
-          <div class="id-barcode"></div>
+          <div class="id-destinations">
+            <span class="dest-pill">Munnar</span>
+            <span class="dest-pill">Jaipur</span>
+            <span class="dest-pill">Kodaikanal</span>
+            <span class="dest-pill">Goa</span>
+          </div>
         </div>
       </div>
     </div>
@@ -64,114 +69,97 @@
 
   <section class="section-tight" id="journey">
     <div class="container">
-      <span class="eyebrow">The journey</span>
-      <h2 style="max-width:600px;">A simpler way to travel with a safety net</h2>
-      <div class="journey" style="margin-top:36px;">
+      <span class="eyebrow">How it works</span>
+      <h2 style="max-width:600px;">Travel with a quiet safety net from day one</h2>
+      <div class="journey" style="margin-top:32px;">
         <div class="step">
           <span class="step-num">01</span>
-          <h4>Register</h4>
-          <p>Create an account with your basic details.</p>
+          <h4>Create your account</h4>
+          <p>Register in seconds with your basic details and a secure password.</p>
         </div>
         <div class="step">
           <span class="step-num">02</span>
-          <h4>Set up safety details</h4>
-          <p>Add emergency contacts to make it easier to reach someone you trust.</p>
+          <h4>Add emergency contacts</h4>
+          <p>Keep trusted people reachable inside your safety profile.</p>
         </div>
         <div class="step">
           <span class="step-num">03</span>
-          <h4>Complete your profile</h4>
-          <p>Keep your account details and emergency contacts up to date.</p>
+          <h4>Explore live places</h4>
+          <p>Search destinations, attractions, hotels, and restaurants via Google Places.</p>
         </div>
         <div class="step">
           <span class="step-num">04</span>
-          <h4>Use location features</h4>
-          <p>When you grant location permission, SAFORA can check configured danger zones.</p>
+          <h4>Monitor danger zones</h4>
+          <p>Receive automatic warnings when GPS updates enter configured risk zones.</p>
         </div>
         <div class="step">
           <span class="step-num">05</span>
-          <h4>SOS if needed</h4>
-          <p>Submit an SOS alert with your available location details for authority review.</p>
+          <h4>Trigger SOS anytime</h4>
+          <p>Send an emergency alert with live coordinates straight to the admin console.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="section" id="features"
-    style="background:var(--paper-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);">
+  <section class="section section-surface" id="features">
     <div class="container">
-      <span class="eyebrow">For tourists</span>
-      <h2 style="max-width:600px;">Everything you need to travel with a safety net</h2>
+      <span class="eyebrow">Platform capabilities</span>
+      <h2 style="max-width:620px;">Everything tourists and authorities need in one workspace</h2>
       <div class="feature-grid" style="margin-top:32px;">
         <div class="feature-card">
-          <div class="feature-icon">🪪</div>
-          <h4>Digital Profile</h4>
-          <p>Create an account to access the tourist safety dashboard.</p>
+          <div class="feature-icon"><i class="bi bi-compass"></i></div>
+          <h4>Live destination explorer</h4>
+          <p>Discover attractions, ratings, reviews, and photos powered by Google Places API (New).</p>
         </div>
         <div class="feature-card">
-          <div class="feature-icon">🧭</div>
-          <h4>Tourist places</h4>
-          <p>Discover tourist destinations and nearby essential services.</p>
+          <div class="feature-icon"><i class="bi bi-hospital"></i></div>
+          <h4>Nearby essential services</h4>
+          <p>Locate hospitals, pharmacies, police stations, ATMs, and fuel stations around your position.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-icon">📇</div>
-          <h4>Emergency contacts</h4>
-          <p>Save the people who should be reachable if something goes wrong.</p>
+          <div class="feature-icon"><i class="bi bi-map"></i></div>
+          <h4>Google Maps safe routing</h4>
+          <p>Plan driving directions with active danger-zone overlays and route safety checks.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-icon">🗺️</div>
-          <h4>Live location map</h4>
-          <p>View your latest location and configured danger zones on the safety map.</p>
+          <div class="feature-icon"><i class="bi bi-alarm"></i></div>
+          <h4>One-tap SOS alerts</h4>
+          <p>Log urgent SOS alerts with coordinates so authorities can inspect them immediately.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-icon">📍</div>
-          <h4>Geo-fencing alerts</h4>
-          <p>Receive warnings when location updates place you inside a configured danger zone.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🆘</div>
-          <h4>SOS alerts</h4>
-          <p>Send an SOS alert with your available location coordinates to the authority dashboard.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">📝</div>
+          <div class="feature-icon"><i class="bi bi-exclamation-triangle"></i></div>
           <h4>Incident reporting</h4>
-          <p>Report unsafe situations without needing to place a call.</p>
+          <p>Submit categorized incident reports with optional photo evidence and GPS location.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-icon">🛡️</div>
+          <div class="feature-icon"><i class="bi bi-shield-lock"></i></div>
           <h4>Authority dashboard</h4>
-          <p>Officials can review registered tourists, submitted SOS alerts and incident reports.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🔐</div>
-          <h4>Location permission</h4>
-          <p>Location features rely on browser permission and device availability.</p>
+          <p>Track active SOS alerts, manage danger zones, review incidents, and export PDF/CSV reports.</p>
         </div>
       </div>
     </div>
   </section>
 
   <section class="section-tight">
-    <div class="container"
-      style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:24px;">
+    <div class="container" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:24px;">
       <div>
         <span class="eyebrow">For officials</span>
-        <h2 style="max-width:480px;margin-bottom:6px;">Run tourist safety operations from one dashboard</h2>
-        <p class="lead">Review tourist accounts, respond to submitted SOS alerts, manage danger zones and track incident reports.
-        </p>
+        <h2 style="max-width:520px;margin-bottom:8px;">Coordinate tourist safety from one console</h2>
+        <p class="lead" style="margin-bottom:0;">Monitor submitted locations, resolve SOS alerts, update danger zones, and export reports.</p>
       </div>
-      <a href="{{ url_for('main.login') }}" class="btn btn-ink btn-lg">Open authority dashboard</a>
+      <a href="{{ url_for('main.login') }}" class="btn btn-ink btn-lg">Open dashboard <i class="bi bi-arrow-right"></i></a>
     </div>
   </section>
 
   <footer>
     <div class="container">
       <span>© 2026 SAFORA — Smart Tourist Safety System.</span>
-      <span><a href="{{ url_for('main.register') }}">Register</a> &nbsp;·&nbsp; <a href="{{ url_for('main.login') }}">Tourist login</a> &nbsp;·&nbsp; <a
-          href="{{ url_for('main.login') }}">Authority login</a></span>
+      <span>
+        <a href="{{ url_for('main.register') }}">Register</a> ·
+        <a href="{{ url_for('main.login') }}">Log in</a>
+      </span>
     </div>
   </footer>
 
 </body>
-
 </html>

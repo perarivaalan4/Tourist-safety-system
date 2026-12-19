@@ -9,7 +9,7 @@ load_dotenv()
 from config import Config
 from models import db, User
 from routes import main
-from datetime import datetime
+from datetime import datetime, timezone
 import secrets
 import logging
 
@@ -49,10 +49,12 @@ def create_app():
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
     # Session-bound CSRF protection for every state-changing browser request.
-    from flask import session, request, abort
+    from flask import session, request, abort, jsonify
     import hmac
 
     @app.before_request
@@ -93,7 +95,29 @@ def create_app():
         unread = 0
         if current_user.is_authenticated:
             unread = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
-        return dict(now=datetime.utcnow(), unread_count=unread)
+        return dict(now=datetime.now(timezone.utc).replace(tzinfo=None), unread_count=unread)
+
+
+    # Clean production error responses (JSON for APIs, styled dark page for browsers).
+    from flask import render_template
+    for _code, _title, _msg in (
+        (400, "Bad request", "The request could not be processed. Please refresh and try again."),
+        (403, "Access denied", "You do not have permission to view this resource."),
+        (404, "Page not found", "The page or resource you requested does not exist."),
+        (500, "Server error", "Something went wrong on our side. Please try again shortly."),
+    ):
+        def _make_handler(code, title, msg):
+            def _handler(error):
+                if request.is_json or request.path.startswith("/api/"):
+                    return jsonify({"error": getattr(error, "description", None) or msg}), code
+                return render_template("error.html", code=code, title=title, message=msg), code
+            return _handler
+        app.errorhandler(_code)(_make_handler(_code, _title, _msg))
+
+    logging.basicConfig(
+        level=logging.INFO if is_production else logging.DEBUG,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
 
     with app.app_context():
         db.create_all()

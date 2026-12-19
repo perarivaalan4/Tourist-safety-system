@@ -1,4 +1,28 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _parse_float(value, default=None, min_val=None, max_val=None):
+    if value is None or str(value).strip() == '':
+        return default
+    num = float(value)
+    if not math.isfinite(num):
+        raise ValueError('Value must be finite')
+    if min_val is not None and num < min_val:
+        raise ValueError(f'Value must be >= {min_val}')
+    if max_val is not None and num > max_val:
+        raise ValueError(f'Value must be <= {max_val}')
+    return num
+
+
+def _csv_safe(value):
+    s = '' if value is None else str(value)
+    if s and s[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + s
+    return s
 from collections import Counter
 from functools import wraps
 import csv
@@ -12,6 +36,7 @@ import urllib.request
 
 from flask import (
     Blueprint,
+    abort,
     current_app,
     flash,
     jsonify,
@@ -87,6 +112,17 @@ def add_notification(user_id, title, message, notif_type='info'):
 
 # ─── Auth ──────────────────────────────────────────────────────────────────
 
+@main.route('/healthz')
+def healthz():
+    try:
+        import mongoengine
+        mongoengine.get_connection().admin.command('ping')
+        return jsonify({'status': 'ok'}), 200
+    except Exception:
+        current_app.logger.exception('Health check failed')
+        return jsonify({'status': 'error'}), 503
+
+
 @main.route('/')
 def index():
     if current_user.is_authenticated:
@@ -114,6 +150,17 @@ def register():
         u = User(name=name, email=email, phone=phone, role='tourist')
         u.set_password(password)
         db.session.add(u)
+        ec_name = request.form.get('ecName', '').strip()[:100]
+        ec_phone = request.form.get('ecPhone', '').strip()[:20]
+        ec_relation = request.form.get('ecRelation', '').strip()[:50]
+        if ec_name and ec_phone:
+            db.session.add(EmergencyContact(
+                user_id=u.id,
+                name=ec_name,
+                phone=ec_phone,
+                relation=ec_relation or 'Emergency Contact',
+                is_primary=True,
+            ))
         db.session.commit()
         flash('Registration successful! Please login.', 'success')
         return redirect(url_for('main.login'))
@@ -127,7 +174,7 @@ def login():
         u = User.query.filter_by(email=email).first()
         if u and u.is_active_user and u.check_password(password):
             login_user(u)
-            u.last_seen = datetime.utcnow()
+            u.last_seen = utcnow()
             db.session.commit()
             if u.role == 'admin':
                 return redirect(url_for('main.admin_dashboard'))
@@ -162,18 +209,33 @@ def tourist_dashboard():
 @main.route('/places')
 @login_required
 def places():
-    q = request.args.get('q','')
-    cat = request.args.get('category','')
-    query = TouristPlace.query
-    if q:
-        query = query.search(q, 'name', 'address')
-    if cat:
-        query = query.filter_by(category=cat)
-    places = query.all()
-    categories = sorted(category for category in TouristPlace.objects.distinct('category') if category)
-    fav_ids = [f.place_id for f in Favourite.query.filter_by(user_id=current_user.id).all()]
-    return render_template('tourist/places.html', places=places, categories=categories,
-                           fav_ids=fav_ids, q=q, cat=cat)
+    # Live discovery only. Do not load seeded TouristPlace documents here.
+    return render_template('tourist/places.html')
+
+
+@main.route('/places/discover')
+@login_required
+def discover_destination():
+    # Destination cards may provide a live Places result's coordinates, while
+    # curated destination entry points are resolved by Google Places in-page.
+    name = (request.args.get('name') or '').strip()[:160]
+    if not name:
+        abort(400, description='A destination name is required.')
+    try:
+        lat = float(request.args.get('lat', ''))
+        lng = float(request.args.get('lng', ''))
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        lat = lng = None
+    return render_template(
+        'tourist/place_explore.html',
+        destination_name=name,
+        destination_address=request.args.get('address', '')[:300],
+        destination_lat=lat,
+        destination_lng=lng,
+        destination_photo=request.args.get('photo', '')[:500],
+    )
 
 @main.route('/places/<int:place_id>')
 @login_required
@@ -197,8 +259,14 @@ def place_detail(place_id):
 @login_required
 def add_review(place_id):
     TouristPlace.query.get_or_404(place_id)
-    rating = int(request.form.get('rating', 3))
-    comment = request.form.get('comment','')
+    try:
+        rating = int(request.form.get('rating', 3))
+        if not 1 <= rating <= 5:
+            raise ValueError()
+    except (TypeError, ValueError):
+        flash('Rating must be a number between 1 and 5.', 'danger')
+        return redirect(url_for('main.place_detail', place_id=place_id))
+    comment = request.form.get('comment', '').strip()[:2000]
     existing = Review.query.filter_by(user_id=current_user.id, place_id=place_id).first()
     if existing:
         existing.rating = rating
@@ -333,9 +401,16 @@ def report_incident():
         lng = request.form.get('longitude')
         photo_file = request.files.get('photo')
         photo = save_upload(photo_file, 'incident') if photo_file and photo_file.filename else None
+        try:
+            lat_val = _parse_float(lat, default=None, min_val=-90, max_val=90)
+            lng_val = _parse_float(lng, default=None, min_val=-180, max_val=180)
+            if (lat_val is None) != (lng_val is None):
+                raise ValueError('Both latitude and longitude are required.')
+        except (TypeError, ValueError):
+            flash('Invalid location coordinates.', 'danger')
+            return render_template('tourist/report_incident.html')
         inc = Incident(user_id=current_user.id, incident_type=itype, description=desc,
-                       latitude=float(lat) if lat else None,
-                       longitude=float(lng) if lng else None, photo=photo)
+                       latitude=lat_val, longitude=lng_val, photo=photo)
         db.session.add(inc)
         db.session.commit()
         flash('Incident reported successfully!', 'success')
@@ -434,12 +509,12 @@ def update_location():
     loc = CurrentLocation.objects(user_id=current_user.id).first()
     if loc is None:
         loc = CurrentLocation(user_id=current_user.id, latitude=lat, longitude=lng,
-                              accuracy=accuracy, timestamp=datetime.utcnow())
+                              accuracy=accuracy, timestamp=utcnow())
     else:
         loc.latitude, loc.longitude, loc.accuracy = lat, lng, accuracy
-        loc.timestamp = datetime.utcnow()
+        loc.timestamp = utcnow()
     loc.save()
-    current_user.last_seen = datetime.utcnow()
+    current_user.last_seen = utcnow()
     current_user.save()
 
     zones = DangerZone.query.filter_by(is_active=True).all()
@@ -450,7 +525,7 @@ def update_location():
             warnings.append({'name': zone.name, 'risk': zone.risk_level, 'description': zone.description})
             title = f'Danger Zone: {zone.name}'
             recent = Notification.objects(user_id=current_user.id, title=title,
-                created_at__gte=datetime.utcnow() - timedelta(minutes=30)).first()
+                created_at__gte=utcnow() - timedelta(minutes=30)).first()
             if recent is None:
                 Notification(user_id=current_user.id, title=title,
                     message=f'You are inside a {zone.risk_level} risk zone: {zone.name}',
@@ -513,6 +588,11 @@ def _google_places(lat, lon, radius, dataset):
             ('tourist_attraction', 'attraction'),
             ('museum', 'museum'),
             ('park', 'nature'),
+        )
+    elif dataset == 'hospitality':
+        type_categories = (
+            ('lodging', 'hotel'),
+            ('restaurant', 'restaurant'),
         )
     else:
         type_categories = (
@@ -593,12 +673,14 @@ def _google_places(lat, lon, radius, dataset):
             lng_value = location.get('longitude')
             if lat_value is None or lng_value is None:
                 continue
+            google_types = place.get('types') or []
+            if dataset != 'tourism' and google_type not in google_types:
+                continue
             unique_id = place_id or f"{lng_value}:{lat_value}:{category}"
             if unique_id in seen:
                 continue
             seen.add(unique_id)
 
-            google_types = place.get('types') or []
             if dataset == 'tourism':
                 if 'museum' in google_types:
                     result_category = 'museum'
@@ -736,6 +818,67 @@ def api_google_place_reviews():
     return jsonify(data)
 
 
+@main.route('/api/destination-search')
+@login_required
+def api_destination_search():
+    """Search real destinations/places with Google Places Text Search (New)."""
+    query = (request.args.get('q') or '').strip()
+    if len(query) < 2 or len(query) > 160:
+        return jsonify({'error': 'Enter at least 2 characters (maximum 160).'}), 400
+    api_keys = _google_places_api_keys()
+    if not api_keys:
+        return jsonify({'error': 'Google Places API key is not configured.'}), 503
+
+    body = json.dumps({'textQuery': query, 'pageSize': 12}).encode('utf-8')
+    field_mask = 'places.id,places.displayName,places.formattedAddress,places.location,places.types,places.rating,places.userRatingCount,places.photos'
+    last_http_error = None
+    last_request_error = None
+    for api_key in api_keys:
+        req = urllib.request.Request(
+            'https://places.googleapis.com/v1/places:searchText',
+            data=body,
+            headers={
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': api_key,
+                'X-Goog-FieldMask': field_mask,
+                'User-Agent': 'SAFORA-Tourist-Safety/1.0',
+            },
+            method='POST',
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                payload = json.loads(response.read().decode('utf-8'))
+            results = []
+            for place in payload.get('places') or []:
+                location = place.get('location') or {}
+                if location.get('latitude') is None or location.get('longitude') is None:
+                    continue
+                photos = place.get('photos') or []
+                photo_name = next((photo.get('name') for photo in photos if isinstance(photo, dict) and photo.get('name')), None)
+                results.append({
+                    'id': place.get('id'),
+                    'name': (place.get('displayName') or {}).get('text') or 'Unnamed place',
+                    'address': place.get('formattedAddress') or '',
+                    'lat': location['latitude'],
+                    'lng': location['longitude'],
+                    'rating': place.get('rating'),
+                    'rating_count': place.get('userRatingCount'),
+                    'types': place.get('types') or [],
+                    'photo_name': photo_name,
+                })
+            return jsonify({'results': results, 'count': len(results), 'provider': 'Google Places'})
+        except urllib.error.HTTPError as exc:
+            last_http_error = exc
+            current_app.logger.warning('Destination text search failed (HTTP %s).', exc.code)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            last_request_error = exc
+            current_app.logger.warning('Destination text search request failed: %s', exc)
+    if last_http_error is not None:
+        status = 503 if last_http_error.code in (429, 502, 503, 504) else 502
+        return jsonify({'error': f'Google Places rejected the destination search (HTTP {last_http_error.code}).'}), status
+    current_app.logger.warning('Destination search unavailable: %s', last_request_error)
+    return jsonify({'error': 'Google Places is temporarily unavailable. Please try again.'}), 503
+
 def _nearby_api(dataset):
     try:
         lat = float(request.args.get('lat', ''))
@@ -800,6 +943,12 @@ def api_nearby_services():
     return _nearby_api('services')
 
 
+@main.route('/api/nearby-hospitality')
+@login_required
+def api_nearby_hospitality():
+    return _nearby_api('hospitality')
+
+
 @main.route('/api/nearby-places')
 @login_required
 def api_nearby_places():
@@ -824,8 +973,15 @@ def profile():
     if request.method == 'POST':
         current_user.name = request.form.get('name', current_user.name)
         current_user.phone = request.form.get('phone', current_user.phone)
-        new_pw = request.form.get('new_password')
+        new_pw = request.form.get('new_password', '')
         if new_pw:
+            current_pw = request.form.get('current_password', '')
+            if not current_user.check_password(current_pw):
+                flash('Current password is incorrect.', 'danger')
+                return redirect(url_for('main.profile'))
+            if len(new_pw) < 10:
+                flash('New password must be at least 10 characters.', 'danger')
+                return redirect(url_for('main.profile'))
             current_user.set_password(new_pw)
         db.session.commit()
         flash('Profile updated!', 'success')
@@ -867,6 +1023,8 @@ def admin_tourists():
 @admin_required
 def toggle_tourist(uid):
     u = User.query.get_or_404(uid)
+    if u.role != 'tourist' or u.id == current_user.id:
+        return jsonify({'status': 'error', 'message': 'Only other tourist accounts can be toggled.'}), 403
     u.is_active_user = not u.is_active_user
     db.session.commit()
     return jsonify({'status': 'ok', 'active': u.is_active_user})
@@ -876,6 +1034,9 @@ def toggle_tourist(uid):
 @admin_required
 def delete_tourist(uid):
     u = User.query.get_or_404(uid)
+    if u.role != 'tourist' or u.id == current_user.id:
+        flash('Only tourist accounts can be deleted here.', 'danger')
+        return redirect(url_for('main.admin_tourists'))
     db.session.delete(u)
     db.session.commit()
     flash('Tourist deleted.', 'info')
@@ -909,19 +1070,23 @@ def admin_add_place():
     if request.method == 'POST':
         img = request.files.get('image')
         img_name = save_upload(img, 'place') or 'place_default.jpg'
-        p = TouristPlace(
+        try:
+            p = TouristPlace(
             name=request.form.get('name'),
             description=request.form.get('description'),
             category=request.form.get('category'),
             address=request.form.get('address'),
-            latitude=float(request.form.get('latitude') or 0),
-            longitude=float(request.form.get('longitude') or 0),
-            safety_score=float(request.form.get('safety_score') or 85),
+            latitude=_parse_float(request.form.get('latitude'), default=0.0, min_val=-90, max_val=90),
+            longitude=_parse_float(request.form.get('longitude'), default=0.0, min_val=-180, max_val=180),
+            safety_score=_parse_float(request.form.get('safety_score'), default=85.0, min_val=0, max_val=100),
             entry_fee=request.form.get('entry_fee'),
             timing=request.form.get('timing'),
             contact=request.form.get('contact'),
             image=img_name
         )
+        except (TypeError, ValueError):
+            flash('Invalid coordinates or safety score.', 'danger')
+            return render_template('admin/place_form.html', place=None)
         db.session.add(p)
         db.session.commit()
         flash('Place added!', 'success')
@@ -941,9 +1106,13 @@ def admin_edit_place(pid):
         p.description = request.form.get('description')
         p.category = request.form.get('category')
         p.address = request.form.get('address')
-        p.latitude = float(request.form.get('latitude') or p.latitude)
-        p.longitude = float(request.form.get('longitude') or p.longitude)
-        p.safety_score = float(request.form.get('safety_score') or p.safety_score)
+        try:
+            p.latitude = _parse_float(request.form.get('latitude'), default=p.latitude, min_val=-90, max_val=90)
+            p.longitude = _parse_float(request.form.get('longitude'), default=p.longitude, min_val=-180, max_val=180)
+            p.safety_score = _parse_float(request.form.get('safety_score'), default=p.safety_score, min_val=0, max_val=100)
+        except (TypeError, ValueError):
+            flash('Invalid coordinates or safety score.', 'danger')
+            return render_template('admin/place_form.html', place=p)
         p.entry_fee = request.form.get('entry_fee')
         p.timing = request.form.get('timing')
         p.contact = request.form.get('contact')
@@ -981,7 +1150,7 @@ def update_incident(iid):
     inc = Incident.query.get_or_404(iid)
     inc.status = request.form.get('status', inc.status)
     inc.admin_note = request.form.get('admin_note', '')
-    inc.updated_at = datetime.utcnow()
+    inc.updated_at = utcnow()
     db.session.commit()
     add_notification(inc.user_id, f'Incident #{inc.id} Updated',
                      f'Status changed to {inc.status}. {inc.admin_note}', 'info')
@@ -1002,7 +1171,7 @@ def admin_sos():
 def resolve_sos(sid):
     s = SOSAlert.query.get_or_404(sid)
     s.status = 'resolved'
-    s.resolved_at = datetime.utcnow()
+    s.resolved_at = utcnow()
     s.resolved_by = current_user.id
     db.session.commit()
     add_notification(s.user_id, '✅ SOS Resolved', 'Your SOS alert has been resolved by admin.', 'success')
@@ -1022,12 +1191,21 @@ def admin_danger_zones():
 @admin_required
 def admin_add_danger_zone():
     if request.method == 'POST':
+        try:
+            lat = _parse_float(request.form.get('latitude'), min_val=-90, max_val=90)
+            lng = _parse_float(request.form.get('longitude'), min_val=-180, max_val=180)
+            radius = _parse_float(request.form.get('radius'), default=500.0, min_val=1)
+            if lat is None or lng is None:
+                raise ValueError()
+        except (TypeError, ValueError):
+            flash('Enter valid coordinates and a positive radius.', 'danger')
+            return render_template('admin/danger_zone_form.html', zone=None, api_key=current_app.config['GOOGLE_MAPS_API_KEY'])
         z = DangerZone(
             name=request.form.get('name'),
             description=request.form.get('description'),
-            latitude=float(request.form.get('latitude')),
-            longitude=float(request.form.get('longitude')),
-            radius=float(request.form.get('radius', 500)),
+            latitude=lat,
+            longitude=lng,
+            radius=radius,
             risk_level=request.form.get('risk_level', 'medium'),
             is_active='is_active' in request.form
         )
@@ -1046,9 +1224,18 @@ def admin_edit_danger_zone(zid):
     if request.method == 'POST':
         z.name = request.form.get('name')
         z.description = request.form.get('description')
-        z.latitude = float(request.form.get('latitude'))
-        z.longitude = float(request.form.get('longitude'))
-        z.radius = float(request.form.get('radius', 500))
+        try:
+            lat = _parse_float(request.form.get('latitude'), min_val=-90, max_val=90)
+            lng = _parse_float(request.form.get('longitude'), min_val=-180, max_val=180)
+            radius = _parse_float(request.form.get('radius'), default=z.radius, min_val=1)
+            if lat is None or lng is None:
+                raise ValueError()
+        except (TypeError, ValueError):
+            flash('Enter valid coordinates and a positive radius.', 'danger')
+            return render_template('admin/danger_zone_form.html', zone=z, api_key=current_app.config['GOOGLE_MAPS_API_KEY'])
+        z.latitude = lat
+        z.longitude = lng
+        z.radius = radius
         z.risk_level = request.form.get('risk_level', 'medium')
         z.is_active = 'is_active' in request.form
         db.session.commit()
@@ -1150,7 +1337,7 @@ def report_incidents_pdf():
                 Spacer(1, 0.2*inch)]
     data = [['ID','Tourist','Type','Status','Location','Date']]
     for i in Incident.query.order_by('-created_at').all():
-        data.append([str(i.id), i.user.name, i.incident_type or '', i.status,
+        data.append([str(i.id), i.user.name if i.user else 'Deleted User', i.incident_type or '', i.status,
                      f"{i.latitude:.4f},{i.longitude:.4f}" if i.latitude else 'N/A',
                      i.created_at.strftime('%Y-%m-%d %H:%M')])
     t = Table(data, repeatRows=1)
@@ -1176,8 +1363,9 @@ def report_tourists_csv():
     w = csv.writer(buf)
     w.writerow(['ID','Name','Email','Phone','Registered','Last Seen','Active'])
     for u in User.query.filter_by(role='tourist').all():
-        w.writerow([u.id, u.name, u.email, u.phone or '',
-                    u.created_at.strftime('%Y-%m-%d'), u.last_seen.strftime('%Y-%m-%d') if u.last_seen else '',
+        w.writerow([u.id, _csv_safe(u.name), _csv_safe(u.email), _csv_safe(u.phone or ''),
+                    u.created_at.strftime('%Y-%m-%d') if u.created_at else '',
+                    u.last_seen.strftime('%Y-%m-%d') if u.last_seen else '',
                     u.is_active_user])
     buf.seek(0)
     return send_file(io.BytesIO(buf.getvalue().encode()), download_name='tourists.csv', mimetype='text/csv')
@@ -1190,9 +1378,11 @@ def report_sos_csv():
     w = csv.writer(buf)
     w.writerow(['ID','Tourist','Latitude','Longitude','Message','Status','Created','Resolved'])
     for s in SOSAlert.query.order_by('-created_at').all():
-        w.writerow([s.id, s.user.name, s.latitude or '', s.longitude or '',
-                    s.message, s.status,
-                    s.created_at.strftime('%Y-%m-%d %H:%M'),
+        w.writerow([s.id, _csv_safe(s.user.name if s.user else 'Deleted User'),
+                    s.latitude if s.latitude is not None else '',
+                    s.longitude if s.longitude is not None else '',
+                    _csv_safe(s.message), _csv_safe(s.status),
+                    s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '',
                     s.resolved_at.strftime('%Y-%m-%d %H:%M') if s.resolved_at else ''])
     buf.seek(0)
     return send_file(io.BytesIO(buf.getvalue().encode()), download_name='sos_report.csv', mimetype='text/csv')
@@ -1201,7 +1391,16 @@ def report_sos_csv():
 @main.route('/uploads/<filename>')
 @login_required
 def uploaded_file(filename):
-    return send_from_directory(current_app.config['UPLOAD_FOLDER'], filename)
+    safe_name = os.path.basename(filename)
+    if safe_name != filename:
+        abort(404)
+    if current_user.role != 'admin':
+        incident = Incident.objects(photo=safe_name).first()
+        if incident is not None and incident.user_id != current_user.id:
+            abort(403)
+        if incident is None and TouristPlace.objects(image=safe_name).first() is None:
+            abort(404)
+    return send_from_directory(current_app.config['UPLOAD_FOLDER'], safe_name)
 
 # API: get all danger zones
 @main.route('/api/danger-zones')

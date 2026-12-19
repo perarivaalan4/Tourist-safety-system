@@ -15,13 +15,13 @@
 <div class="row g-4">
   <div class="col-12 col-lg-8 fade-in-up">
     <div class="card mb-4">
-      <div class="card-header bg-white fw-semibold"><i class="bi bi-map text-danger me-2"></i>Zone Map Overview</div>
+      <div class="card-header fw-semibold"><i class="bi bi-map text-danger me-2"></i>Zone Map Overview</div>
       <div id="zoneMap"></div>
     </div>
   </div>
   <div class="col-12 col-lg-4 fade-in-up">
     <div class="card">
-      <div class="card-header bg-white fw-semibold small">Risk Legend</div>
+      <div class="card-header fw-semibold small">Risk Legend</div>
       <div class="card-body">
         {% for level, color in [('High Risk','danger'),('Medium Risk','warning'),('Low Risk','success')] %}
         <div class="d-flex align-items-center gap-2 mb-2">

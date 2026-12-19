@@ -14,9 +14,9 @@
       {% for h in history %}
       <div class="timeline-item fade-in-up">
         <div class="d-flex align-items-center gap-3">
-          <img src="{{ url_for('main.uploaded_file', filename=h.place.image) if h.place.image and h.place.image != 'place_default.jpg' else 'https://picsum.photos/seed/'+h.place.name|urlencode+'/80/80' }}"
+          <img src="{{ url_for('main.uploaded_file', filename=h.place.image) if h.place.image and h.place.image != 'place_default.jpg' else url_for('static', filename='images/safora.png') }}"
                style="width:52px;height:52px;border-radius:12px;object-fit:cover;"
-               onerror="this.src='https://picsum.photos/seed/{{ h.place.id }}hist/80/80'" alt="">
+               onerror="this.src='{{ url_for('static', filename='images/safora.png') }}'" alt="">
           <div class="flex-grow-1">
             <div class="fw-semibold">{{ h.place.name }}</div>
             <div class="text-muted small"><i class="bi bi-geo me-1"></i>{{ h.place.address[:40] if h.place.address else 'India' }}</div>
