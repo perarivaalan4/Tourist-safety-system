@@ -141,7 +141,7 @@ function initMap() {
     });
   });
 
-  if (navigator.geolocation) {
+  if (document.body.dataset.locationSharing === 'enabled' && navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(pos => {
       userLat = pos.coords.latitude;
       userLng = pos.coords.longitude;

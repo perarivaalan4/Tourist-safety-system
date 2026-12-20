@@ -11,96 +11,108 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=sidebar-close-20261221">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}">
+{% if current_user.is_authenticated and current_user.role == 'admin' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v=admin-theme-20261221">
+{% endif %}
 <meta name="csrf-token" content="{{ csrf_token() }}">
 {% block head %}{% endblock %}
 </head>
-<body>
+{% set accessibility = current_user.accessibility_preferences if current_user.is_authenticated else {} %}
+<body class="text-size-{{ accessibility.get('text_size', 'normal') }}{% if accessibility.get('high_contrast') %} high-contrast{% endif %}"
+      data-role="{{ current_user.role if current_user.is_authenticated else '' }}"
+      data-location-sharing="{{ 'enabled' if current_user.is_authenticated and current_user.location_sharing_enabled else 'disabled' }}">
 
 {% if current_user.is_authenticated %}
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
 <!-- Sidebar -->
 <aside class="sidebar" id="sidebar">
-  <a href="{{ url_for('main.index') }}" class="sidebar-brand">
+  <a href="{{ url_for('main.index') }}" class="sidebar-brand" aria-label="SAFORA home">
     <i class="bi bi-shield-check-fill text-primary fs-4"></i>
-    <span class="ms-2 fw-bold">SAFORA</span>
-    <span class="badge rounded-pill ms-auto" style="font-size:10px;background:rgba(40,121,232,.18);color:#8cc2ff;border:1px solid rgba(40,121,232,.35);">INDIA</span>
+    <span class="sidebar-brand-name ms-2 fw-bold">SAFORA</span>
+    <span class="sidebar-brand-badge badge rounded-pill ms-auto" style="font-size:10px;background:rgba(40,121,232,.18);color:#8cc2ff;border:1px solid rgba(40,121,232,.35);">INDIA</span>
   </a>
   <div class="sidebar-user">
-    <div class="user-avatar">{{ current_user.name[0].upper() }}</div>
+    <div class="user-avatar">
+      {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}
+      <img src="{{ url_for('main.uploaded_file', filename=current_user.profile_pic) }}" alt=""
+           onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+      <span hidden>{{ current_user.name[0].upper() }}</span>
+      {% else %}
+      {{ current_user.name[0].upper() }}
+      {% endif %}
+    </div>
     <div class="min-w-0">
       <div class="fw-semibold text-white small text-truncate">{{ current_user.name }}</div>
       <div class="text-muted" style="font-size:11px">{{ current_user.role|capitalize }} Account</div>
     </div>
   </div>
-  <nav class="sidebar-nav">
+  <nav class="sidebar-nav" id="sidebar-nav" aria-label="Main navigation">
     {% if current_user.role == 'admin' %}
-    <a href="{{ url_for('main.admin_dashboard') }}" class="nav-item {% if request.endpoint=='main.admin_dashboard' %}active{% endif %}">
-      <i class="bi bi-speedometer2"></i> Dashboard
+    <a href="{{ url_for('main.admin_dashboard') }}" title="Dashboard" class="nav-item {% if request.endpoint=='main.admin_dashboard' %}active{% endif %}">
+      <i class="bi bi-speedometer2"></i><span class="sidebar-label">Dashboard</span>
     </a>
-    <a href="{{ url_for('main.admin_tourists') }}" class="nav-item {% if 'tourist' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-people"></i> Tourists
+    <a href="{{ url_for('main.admin_tourists') }}" title="Tourists" class="nav-item {% if 'tourist' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-people"></i><span class="sidebar-label">Tourists</span>
     </a>
-    <a href="{{ url_for('main.admin_places') }}" class="nav-item {% if 'places' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-geo-alt"></i> Tourist Places
+    <a href="{{ url_for('main.admin_places') }}" title="Tourist Places" class="nav-item {% if 'places' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-geo-alt"></i><span class="sidebar-label">Tourist Places</span>
     </a>
-    <a href="{{ url_for('main.admin_incidents') }}" class="nav-item {% if 'incidents' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-exclamation-triangle"></i> Incidents
+    <a href="{{ url_for('main.admin_incidents') }}" title="Incidents" class="nav-item {% if 'incidents' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-exclamation-triangle"></i><span class="sidebar-label">Incidents</span>
     </a>
-    <a href="{{ url_for('main.admin_sos') }}" class="nav-item {% if 'sos' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-alarm-fill text-danger"></i> SOS Alerts
+    <a href="{{ url_for('main.admin_sos') }}" title="SOS Alerts" class="nav-item {% if 'sos' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-alarm-fill text-danger"></i><span class="sidebar-label">SOS Alerts</span>
     </a>
-    <a href="{{ url_for('main.admin_danger_zones') }}" class="nav-item {% if 'danger' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-exclamation-octagon"></i> Danger Zones
+    <a href="{{ url_for('main.admin_danger_zones') }}" title="Danger Zones" class="nav-item {% if 'danger' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-exclamation-octagon"></i><span class="sidebar-label">Danger Zones</span>
     </a>
-    <a href="{{ url_for('main.admin_live_map') }}" class="nav-item {% if 'live_map' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-map"></i> Live Map
+    <a href="{{ url_for('main.admin_live_map') }}" title="Live Map" class="nav-item {% if 'live_map' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-map"></i><span class="sidebar-label">Live Map</span>
     </a>
-    <a href="{{ url_for('main.admin_analytics') }}" class="nav-item {% if 'analytics' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-bar-chart-line"></i> Analytics
+    <a href="{{ url_for('main.admin_analytics') }}" title="Analytics" class="nav-item {% if 'analytics' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-bar-chart-line"></i><span class="sidebar-label">Analytics</span>
     </a>
-    <a href="{{ url_for('main.admin_reports') }}" class="nav-item {% if 'reports' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-file-earmark-pdf"></i> Reports
+    <a href="{{ url_for('main.admin_reports') }}" title="Reports" class="nav-item {% if 'reports' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-file-earmark-pdf"></i><span class="sidebar-label">Reports</span>
     </a>
     {% else %}
-    <a href="{{ url_for('main.tourist_dashboard') }}" class="nav-item {% if request.endpoint=='main.tourist_dashboard' %}active{% endif %}">
-      <i class="bi bi-house"></i> Dashboard
+    <a href="{{ url_for('main.tourist_dashboard') }}" title="Dashboard" class="nav-item {% if request.endpoint=='main.tourist_dashboard' %}active{% endif %}">
+      <i class="bi bi-house"></i><span class="sidebar-label">Dashboard</span>
     </a>
-    <a href="{{ url_for('main.places') }}" class="nav-item {% if request.endpoint in ['main.places','main.place_detail','main.discover_destination'] %}active{% endif %}">
-      <i class="bi bi-compass"></i> Explore Places
+    <a href="{{ url_for('main.places') }}" title="Explore Places" class="nav-item {% if request.endpoint in ['main.places','main.place_detail','main.discover_destination'] %}active{% endif %}">
+      <i class="bi bi-compass"></i><span class="sidebar-label">Explore Places</span>
     </a>
-    <a href="{{ url_for('main.nearby_services') }}" class="nav-item {% if request.endpoint in ['main.nearby_services', 'main.nearby_places', 'main.map_view'] %}active{% endif %}">
-      <i class="bi bi-hospital"></i> Nearby & Safety
+    <a href="{{ url_for('main.nearby_services') }}" title="Nearby & Safety" class="nav-item {% if request.endpoint in ['main.nearby_services', 'main.nearby_places', 'main.map_view'] %}active{% endif %}">
+      <i class="bi bi-hospital"></i><span class="sidebar-label">Nearby & Safety</span>
     </a>
-    <a href="{{ url_for('main.sos') }}" class="nav-item {% if request.endpoint=='main.sos' %}active{% endif %}">
-      <i class="bi bi-alarm-fill text-danger"></i> SOS Alert
+    <a href="{{ url_for('main.sos') }}" title="SOS Alert" class="nav-item {% if request.endpoint=='main.sos' %}active{% endif %}">
+      <i class="bi bi-alarm-fill text-danger"></i><span class="sidebar-label">SOS Alert</span>
     </a>
-    <a href="{{ url_for('main.report_incident') }}" class="nav-item {% if 'incident' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-exclamation-triangle"></i> Report Incident
+    <a href="{{ url_for('main.report_incident') }}" title="Report Incident" class="nav-item {% if 'incident' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-exclamation-triangle"></i><span class="sidebar-label">Report Incident</span>
     </a>
-    <a href="{{ url_for('main.emergency_contacts') }}" class="nav-item {% if 'emergency' in request.endpoint %}active{% endif %}">
-      <i class="bi bi-telephone-forward"></i> Emergency Contacts
+    <a href="{{ url_for('main.favourites') }}" title="Favourites" class="nav-item {% if request.endpoint=='main.favourites' %}active{% endif %}">
+      <i class="bi bi-heart"></i><span class="sidebar-label">Favourites</span>
     </a>
-    <a href="{{ url_for('main.favourites') }}" class="nav-item {% if request.endpoint=='main.favourites' %}active{% endif %}">
-      <i class="bi bi-heart"></i> Favourites
+    <a href="{{ url_for('main.travel_history') }}" title="Travel History" class="nav-item {% if request.endpoint=='main.travel_history' %}active{% endif %}">
+      <i class="bi bi-clock-history"></i><span class="sidebar-label">Travel History</span>
     </a>
-    <a href="{{ url_for('main.travel_history') }}" class="nav-item {% if request.endpoint=='main.travel_history' %}active{% endif %}">
-      <i class="bi bi-clock-history"></i> Travel History
-    </a>
-    <a href="{{ url_for('main.notifications') }}" class="nav-item {% if request.endpoint=='main.notifications' %}active{% endif %}">
-      <i class="bi bi-bell"></i> Notifications
+    <a href="{{ url_for('main.notifications') }}" title="Notifications" class="nav-item {% if request.endpoint=='main.notifications' %}active{% endif %}">
+      <i class="bi bi-bell"></i><span class="sidebar-label">Notifications</span>
       {% if unread_count > 0 %}<span class="badge bg-danger rounded-pill ms-auto">{{ unread_count }}</span>{% endif %}
     </a>
-    <a href="{{ url_for('main.profile') }}" class="nav-item {% if request.endpoint=='main.profile' %}active{% endif %}">
-      <i class="bi bi-person-circle"></i> Profile
+    <a href="{{ url_for('main.profile') }}" title="Profile" class="nav-item {% if request.endpoint=='main.profile' %}active{% endif %}">
+      <i class="bi bi-person-circle"></i><span class="sidebar-label">Profile</span>
     </a>
     {% endif %}
   </nav>
   <div class="sidebar-footer">
     <form action="{{ url_for('main.logout') }}" method="post" class="m-0">
       <button type="submit" class="nav-item text-danger border-0 bg-transparent w-100 text-start">
-        <i class="bi bi-box-arrow-left"></i> Logout
+        <i class="bi bi-box-arrow-left"></i><span class="sidebar-label">Logout</span>
       </button>
     </form>
   </div>
@@ -110,8 +122,8 @@
 <div class="main-content" id="main-content">
   <!-- Top Navbar -->
   <header class="top-navbar">
-    <button class="btn sidebar-toggle" id="sidebarToggle" aria-label="Toggle navigation">
-      <i class="bi bi-list fs-5"></i>
+    <button class="btn sidebar-toggle" id="sidebarToggle" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="true" title="Toggle navigation">
+      <i class="bi bi-list fs-5" aria-hidden="true"></i><span class="sidebar-toggle-label">Menu</span>
     </button>
     <div class="d-flex align-items-center gap-3 ms-auto">
       {% if current_user.role == 'tourist' %}
@@ -125,10 +137,18 @@
         <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:9px">{{ unread_count }}</span>
         {% endif %}
       </a>
-      <div class="user-chip">
-        <div class="user-chip-avatar">{{ current_user.name[0].upper() }}</div>
+      <a href="{{ url_for('main.profile') }}" class="user-chip text-decoration-none" aria-label="View your profile">
+        <div class="user-chip-avatar">
+          {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}
+          <img src="{{ url_for('main.uploaded_file', filename=current_user.profile_pic) }}" alt=""
+               onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+          <span hidden>{{ current_user.name[0].upper() }}</span>
+          {% else %}
+          {{ current_user.name[0].upper() }}
+          {% endif %}
+        </div>
         <span class="d-none d-md-inline">{{ current_user.name }}</span>
-      </div>
+      </a>
     </div>
   </header>
 
@@ -176,20 +196,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
 <script>
-// Mobile sidebar backdrop control
-(() => {
-  const sidebar = document.getElementById('sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const closeMenu = () => { sidebar.classList.remove('show'); backdrop.classList.remove('show'); };
-  toggle.addEventListener('click', () => {
-    const open = sidebar.classList.toggle('show');
-    backdrop.classList.toggle('show', open);
-  });
-  backdrop.addEventListener('click', closeMenu);
-})();
-
 // Add session CSRF tokens to normal forms and same-origin fetch requests.
 (() => {
   const token = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -212,7 +218,7 @@
   };
 })();
 </script>
-<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=sidebar-close-20261221"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

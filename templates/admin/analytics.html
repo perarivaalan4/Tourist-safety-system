@@ -62,7 +62,9 @@
 <script>
 Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
 Chart.defaults.plugins.legend.labels.usePointStyle = true;
-const gridColor = 'rgba(0,0,0,0.05)';
+Chart.defaults.color = '#c5ced6';
+Chart.defaults.plugins.legend.labels.color = '#c5ced6';
+const gridColor = 'rgba(255,255,255,0.08)';
 
 // Tourist registrations
 const touristLabels = {{ tourists_by_month | map(attribute=0) | list | tojson }};
@@ -74,8 +76,8 @@ new Chart(document.getElementById('touristChart'), {
     datasets: [{
       label: 'Registrations',
       data: touristValues.length ? touristValues : [0],
-      borderColor: '#1a73e8', backgroundColor: 'rgba(26,115,232,0.08)',
-      fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#1a73e8'
+      borderColor: '#2879e8', backgroundColor: 'rgba(40,121,232,0.16)',
+      fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#2879e8'
     }]
   },
   options: { responsive: true, plugins: { legend: { display: false } },
@@ -91,8 +93,8 @@ new Chart(document.getElementById('incidentChart'), {
     labels: incLabels.length ? incLabels : ['No Incidents'],
     datasets: [{
       data: incValues.length ? incValues : [1],
-      backgroundColor: ['#1a73e8','#f0a500','#e53935','#1db954','#0097a7','#9333ea'],
-      borderWidth: 3, borderColor: '#fff', hoverOffset: 8
+      backgroundColor: ['#2879e8','#fbbf24','#f87171','#62d98b','#38bdf8','#c084fc'],
+      borderWidth: 3, borderColor: '#1b2229', hoverOffset: 8
     }]
   },
   options: { responsive: true, cutout: '60%', plugins: { legend: { position: 'bottom' } } }
@@ -108,7 +110,7 @@ new Chart(document.getElementById('sosChart'), {
     datasets: [{
       label: 'SOS Alerts',
       data: sosValues.length ? sosValues : [0],
-      backgroundColor: 'rgba(229,57,53,0.7)', borderColor: '#e53935',
+      backgroundColor: 'rgba(248,113,113,0.72)', borderColor: '#f87171',
       borderWidth: 1, borderRadius: 6
     }]
   },
@@ -126,7 +128,7 @@ new Chart(document.getElementById('placesChart'), {
     datasets: [{
       label: 'Visits',
       data: placeValues.length ? placeValues : [0],
-      backgroundColor: ['#1a73e8','#1db954','#f0a500','#0097a7','#9333ea'],
+      backgroundColor: ['#2879e8','#62d98b','#fbbf24','#38bdf8','#c084fc'],
       borderRadius: 6
     }]
   },

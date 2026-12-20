@@ -5,34 +5,78 @@
 // ── Sidebar Toggle ──────────────────────────────────────────
 const sidebar = document.getElementById('sidebar');
 const mainContent = document.getElementById('main-content');
-const toggleBtn = document.getElementById('sidebarToggle');
+const mobileToggle = document.getElementById('sidebarToggle');
+const sidebarBackdrop = document.getElementById('sidebarBackdrop');
 
-if (toggleBtn) {
-  toggleBtn.addEventListener('click', () => {
-    const isMobile = window.innerWidth <= 768;
-    if (isMobile) {
-      sidebar.classList.toggle('mobile-open');
-    } else {
-      sidebar.classList.toggle('collapsed');
-      mainContent.classList.toggle('expanded');
+if (sidebar && mainContent && mobileToggle) {
+  const setExpanded = (expanded, mobile) => {
+    const label = mobile
+      ? (expanded ? 'Close navigation' : 'Open navigation')
+      : (expanded ? 'Collapse navigation' : 'Expand navigation');
+    mobileToggle.setAttribute('aria-expanded', String(expanded));
+    mobileToggle.setAttribute('aria-label', label);
+    mobileToggle.title = label;
+    const buttonLabel = mobileToggle.querySelector('.sidebar-toggle-label');
+    if (buttonLabel) {
+      buttonLabel.textContent = mobile
+        ? (expanded ? 'Close' : 'Menu')
+        : (expanded ? 'Collapse' : 'Expand');
+    }
+    const icon = mobileToggle.querySelector('i');
+    if (icon) {
+      const iconName = mobile
+        ? (expanded ? 'bi-x-lg' : 'bi-list')
+        : (expanded ? 'bi-chevron-left' : 'bi-chevron-right');
+      icon.className = `bi ${iconName} fs-5`;
+    }
+  };
+  const closeMobileSidebar = () => {
+    sidebar.classList.remove('show');
+    if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
+    setExpanded(false, true);
+  };
+
+  const toggleMobileSidebar = () => {
+    const expanded = !sidebar.classList.contains('show');
+    sidebar.classList.toggle('show', expanded);
+    if (sidebarBackdrop) sidebarBackdrop.classList.toggle('show', expanded);
+    setExpanded(expanded, true);
+  };
+  const toggleDesktopSidebar = () => {
+    const expanded = sidebar.classList.contains('closed');
+    sidebar.classList.toggle('closed', !expanded);
+    mainContent.classList.toggle('sidebar-hidden', !expanded);
+    setExpanded(expanded, false);
+  };
+
+  if (mobileToggle) {
+    mobileToggle.addEventListener('click', () => {
+      if (window.innerWidth <= 991) toggleMobileSidebar();
+      else toggleDesktopSidebar();
+    });
+  }
+  if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+  document.addEventListener('click', event => {
+    if (window.innerWidth <= 991 && sidebar.classList.contains('show')
+        && !sidebar.contains(event.target)
+        && (!mobileToggle || !mobileToggle.contains(event.target))) {
+      closeMobileSidebar();
     }
   });
+  setExpanded(window.innerWidth > 991, window.innerWidth <= 991);
+  window.addEventListener('resize', () => {
+    sidebar.classList.remove('show', 'closed');
+    mainContent.classList.remove('sidebar-hidden');
+    if (sidebarBackdrop) sidebarBackdrop.classList.remove('show');
+    setExpanded(window.innerWidth > 991, window.innerWidth <= 991);
+  });
 }
-
-// Close sidebar on mobile click-outside
-document.addEventListener('click', (e) => {
-  if (window.innerWidth <= 768 && sidebar && sidebar.classList.contains('mobile-open')) {
-    if (!sidebar.contains(e.target) && !toggleBtn.contains(e.target)) {
-      sidebar.classList.remove('mobile-open');
-    }
-  }
-});
 
 // ── Live Location Tracking ──────────────────────────────────
 let locationInterval = null;
 
 function startLocationTracking() {
-  if (!navigator.geolocation) return;
+  if (document.body.dataset.locationSharing !== 'enabled' || !navigator.geolocation) return;
   const sendLocation = () => {
     navigator.geolocation.getCurrentPosition(pos => {
       fetch('/location/update', {
@@ -76,7 +120,7 @@ function showGeoFenceWarning(warnings) {
 
 // ── Quick SOS ───────────────────────────────────────────────
 function quickSOS() {
-  if (!confirm('🆘 Send SOS Emergency Alert?\n\nThis will alert all admins with your current location.')) return;
+  if (!confirm('Send an SOS alert to SAFORA administrators? Location is included only when sharing is enabled and your browser provides it.')) return;
   const sendSOS = (lat, lng) => {
     fetch('/sos/quick', {
       method: 'POST',
@@ -87,7 +131,9 @@ function quickSOS() {
     .then(data => { if (data.status === 'ok') showToast('SOS alert submitted. Contact local emergency services if you need immediate help.', 'danger'); })
     .catch(error => showToast(error.message || 'SOS could not be sent. Please retry or call emergency services.', 'warning'));
   };
-  if (navigator.geolocation) {
+  if (document.body.dataset.locationSharing !== 'enabled') {
+    sendSOS(null, null);
+  } else if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       pos => sendSOS(pos.coords.latitude, pos.coords.longitude),
       () => sendSOS(null, null)
@@ -148,7 +194,7 @@ function refreshNotifCount() {
 
 // ── Auto-fill GPS coords in forms ───────────────────────────
 function fillGPS(latId, lngId) {
-  if (!navigator.geolocation) return;
+  if (document.body.dataset.locationSharing !== 'enabled' || !navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(pos => {
     const latEl = document.getElementById(latId);
     const lngEl = document.getElementById(lngId);

@@ -67,7 +67,7 @@
   </div>
 </div>
 <script>
-navigator.geolocation && navigator.geolocation.getCurrentPosition(pos => {
+document.body.dataset.locationSharing === 'enabled' && navigator.geolocation && navigator.geolocation.getCurrentPosition(pos => {
   document.getElementById('incLat').value = pos.coords.latitude;
   document.getElementById('incLng').value = pos.coords.longitude;
   document.getElementById('incLocStatus').innerHTML =

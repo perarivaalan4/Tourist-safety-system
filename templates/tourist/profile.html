@@ -1,59 +1,148 @@
 {% extends "base.html" %}
-{% block title %}My Profile{% endblock %}
+{% block title %}Profile & Settings{% endblock %}
 {% block content %}
-<div class="page-header fade-in-up">
-  <div>
-    <h1 class="page-title"><i class="bi bi-person-circle text-primary me-2"></i>My Profile</h1>
-  </div>
-</div>
-<div class="row justify-content-center">
-  <div class="col-12 col-md-8 col-lg-6">
-    <div class="card fade-in-up mb-4">
-      <div class="card-body text-center py-4">
-        <div class="user-avatar mx-auto mb-3" style="width:70px;height:70px;font-size:1.8rem;">
-          {{ current_user.name[0].upper() }}
-        </div>
-        <h4 class="fw-bold mb-0">{{ current_user.name }}</h4>
-        <div class="text-muted small mb-1">{{ current_user.email }}</div>
-        <span class="badge bg-{{ 'danger' if current_user.role=='admin' else 'primary' }}">
-          {{ current_user.role|capitalize }}
-        </span>
-        <div class="mt-2 small text-muted">Member since {{ current_user.created_at.strftime('%B %Y') }}</div>
-      </div>
+<div class="account-page fade-in-up">
+  <div class="page-header account-page-header">
+    <div>
+      <h1 class="page-title"><i class="bi bi-person-gear text-primary me-2"></i>Profile & Settings</h1>
+      <p class="page-subtitle">Manage your account, safety preferences and personal information.</p>
     </div>
-    <div class="card fade-in-up">
-      <div class="card-header fw-semibold"><i class="bi bi-pencil-fill me-2 text-primary"></i>Update Profile</div>
-      <div class="card-body p-4">
-        <form method="POST">
-          <div class="mb-3">
-            <label class="form-label">Full Name</label>
-            <input type="text" class="form-control" name="name" value="{{ current_user.name }}" required>
+  </div>
+
+  <section class="account-hero">
+    <div class="account-profile-avatar" aria-label="Profile picture">
+      <span id="profileInitial" {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}hidden{% endif %}>{{ current_user.name[0].upper() }}</span>
+      {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}
+      <img id="profilePicturePreview" src="{{ url_for('main.uploaded_file', filename=current_user.profile_pic) }}" alt="Profile picture"
+           onerror="this.hidden=true;document.getElementById('profileInitial').hidden=false">
+      {% else %}
+      <img id="profilePicturePreview" alt="Profile picture preview" hidden>
+      {% endif %}
+      <label class="account-avatar-edit" for="profilePhotoInput" aria-label="Choose a new profile picture" title="Choose a new profile picture">
+        <i class="bi bi-pencil"></i>
+      </label>
+    </div>
+    <div class="account-hero-details">
+      <span class="account-role-label">{{ current_user.role|capitalize }} account</span>
+      <h1>{{ current_user.name }}</h1>
+      <div class="account-photo-controls">
+        <form method="post" action="{{ url_for('main.profile_photo') }}" enctype="multipart/form-data" id="profilePictureForm">
+          <input type="hidden" name="action" value="upload">
+          <label for="profilePhotoInput" class="visually-hidden">Choose profile picture</label>
+          <div class="account-photo-actions">
+            <input class="form-control form-control-sm" id="profilePhotoInput" type="file" name="profile_photo"
+                   accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required>
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-camera me-1"></i>Save Picture</button>
           </div>
-          <div class="mb-3">
-            <label class="form-label">Email</label>
-            <input type="email" class="form-control" value="{{ current_user.email }}" disabled>
-            <small class="text-muted">Email cannot be changed.</small>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Phone Number</label>
-            <input type="tel" class="form-control" name="phone" value="{{ current_user.phone or '' }}">
-          </div>
-          <hr>
-          <h6 class="fw-semibold mb-3">Change Password</h6>
-          <div class="mb-3">
-            <label class="form-label">Current Password (required only when changing password)</label>
-            <input type="password" class="form-control" name="current_password" placeholder="Current password..." autocomplete="current-password">
-          </div>
-          <div class="mb-4">
-            <label class="form-label">New Password (leave blank to keep current)</label>
-            <input type="password" class="form-control" name="new_password" placeholder="Minimum 10 characters..." minlength="10" autocomplete="new-password">
-          </div>
-          <button type="submit" class="btn btn-primary w-100 fw-bold py-2">
-            <i class="bi bi-check-circle me-2"></i>Update Profile
-          </button>
+          <span class="account-photo-formats">PNG, JPEG or WebP · up to 5 MB</span>
         </form>
+        {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}
+        <form method="post" action="{{ url_for('main.profile_photo') }}">
+          <input type="hidden" name="action" value="remove">
+          <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-person-x me-1"></i>Remove</button>
+        </form>
+        {% endif %}
       </div>
+      <div id="profilePictureStatus" class="small mt-2" aria-live="polite"></div>
     </div>
-  </div>
+  </section>
+
+  <section class="account-settings-section">
+    <div class="account-section-heading">
+      <h2 class="account-section-title">Account settings</h2>
+      <p class="account-section-description">Choose a section to review or update your SAFORA account.</p>
+    </div>
+    <nav class="account-settings-list" aria-label="Account settings">
+      <a class="account-setting-card" href="{{ url_for('main.profile_personal') }}">
+        <span class="account-setting-icon"><i class="bi bi-person-vcard"></i></span>
+        <span><span class="account-setting-title">Personal information</span><span class="account-setting-description">Name, email and phone</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_security') }}">
+        <span class="account-setting-icon"><i class="bi bi-shield-lock"></i></span>
+        <span><span class="account-setting-title">Privacy & security</span><span class="account-setting-description">Password and account controls</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_notifications') }}">
+        <span class="account-setting-icon"><i class="bi bi-bell"></i></span>
+        <span><span class="account-setting-title">Notifications</span><span class="account-setting-description">Manage in-app safety alerts</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_location') }}">
+        <span class="account-setting-icon"><i class="bi bi-geo-alt"></i></span>
+        <span><span class="account-setting-title">Location permissions</span><span class="account-setting-description">Control location sharing and monitoring</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.emergency_contacts') }}">
+        <span class="account-setting-icon"><i class="bi bi-telephone-forward"></i></span>
+        <span><span class="account-setting-title">Emergency contacts</span><span class="account-setting-description">People you may need in an emergency</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_support') }}">
+        <span class="account-setting-icon"><i class="bi bi-chat-square-text"></i></span>
+        <span><span class="account-setting-title">Help & support</span><span class="account-setting-description">FAQs and technical issues</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_feedback') }}">
+        <span class="account-setting-icon"><i class="bi bi-chat-heart"></i></span>
+        <span><span class="account-setting-title">Feedback</span><span class="account-setting-description">Share your experience with SAFORA</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_accessibility') }}">
+        <span class="account-setting-icon"><i class="bi bi-universal-access"></i></span>
+        <span><span class="account-setting-title">Accessibility</span><span class="account-setting-description">Text size and contrast options</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.profile_about') }}">
+        <span class="account-setting-icon"><i class="bi bi-info-circle"></i></span>
+        <span><span class="account-setting-title">About SAFORA</span><span class="account-setting-description">Application information and acknowledgements</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+      <a class="account-setting-card" href="{{ url_for('main.legal_index') }}">
+        <span class="account-setting-icon"><i class="bi bi-journal-text"></i></span>
+        <span><span class="account-setting-title">Legal & information</span><span class="account-setting-description">Privacy, terms, safety and licenses</span></span>
+        <i class="bi bi-chevron-right account-setting-arrow"></i>
+      </a>
+    </nav>
+  </section>
+
+  <section class="account-panel">
+    <h2 class="account-section-title">Account information</h2>
+    <div class="account-info-grid">
+      <div class="account-info-item"><span>Account type</span><strong>{{ current_user.role|capitalize }}</strong></div>
+      <div class="account-info-item"><span>Member since</span><strong>{{ current_user.created_at.strftime('%d %B %Y') if current_user.created_at else 'Not available' }}</strong></div>
+      <div class="account-info-item"><span>Last active</span><strong>{{ current_user.last_seen.strftime('%d %b %Y, %H:%M UTC') if current_user.last_seen else 'Not available' }}</strong></div>
+    </div>
+  </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const input = document.getElementById('profilePhotoInput');
+  if (!input) return;
+  const preview = document.getElementById('profilePicturePreview');
+  const initial = document.getElementById('profileInitial');
+  const status = document.getElementById('profilePictureStatus');
+  let previewUrl = null;
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      input.value = '';
+      status.textContent = 'Select a PNG, JPEG or WebP image smaller than 5 MB.';
+      status.className = 'small mt-2 text-danger';
+      return;
+    }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    preview.src = previewUrl;
+    preview.hidden = false;
+    initial.hidden = true;
+    status.textContent = 'Preview ready. Save the picture to apply it to your account.';
+    status.className = 'small mt-2 text-success';
+  });
+  window.addEventListener('pagehide', () => { if (previewUrl) URL.revokeObjectURL(previewUrl); });
+})();
+</script>
 {% endblock %}

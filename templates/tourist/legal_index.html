@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Legal & Information{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-journal-text text-primary me-2"></i>Legal & Information</h1><p class="page-subtitle">Policies and important information about using SAFORA.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<div class="account-settings-grid">
+  {% for slug, title in documents.items() %}
+  <a class="account-setting-card" href="{{ url_for('main.legal_document', slug=slug) }}">
+    <span class="account-setting-icon"><i class="bi {% if slug == 'privacy' %}bi-shield-lock{% elif slug == 'terms' %}bi-file-earmark-text{% elif slug == 'safety' %}bi-exclamation-triangle{% else %}bi-code-slash{% endif %}"></i></span>
+    <span><span class="account-setting-title">{{ title }}</span><span class="account-setting-description">Read SAFORA's {{ title|lower }}.</span></span>
+    <i class="bi bi-chevron-right account-setting-arrow"></i>
+  </a>
+  {% endfor %}
+</div>
+<p class="account-help mt-3">These project notices describe the current application implementation. Operators should review them and provide verified contact details before public or production use.</p>
+{% endblock %}

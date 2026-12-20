@@ -8,6 +8,18 @@
   .service-distance { color: #198754; font-weight: 600; }
   .service-photo { width:100%; height:155px; object-fit:cover; background:#222a33; display:block; }
   .service-photo-fallback { height:155px; display:flex; align-items:center; justify-content:center; background:#222a33; color:#93a1ae; font-size:2rem; }
+  .service-filter {
+    background: var(--bg-panel);
+    border-color: var(--border-strong) !important;
+    color: var(--text-primary);
+    box-shadow: var(--shadow);
+  }
+  .service-filter:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .service-filter.active {
+    background: var(--accent-soft);
+    border-color: var(--accent) !important;
+    color: #b6d7ff;
+  }
 </style>
 {% endblock %}
 
@@ -30,9 +42,9 @@
 <div class="row g-3 mb-4">
   <div class="col-6 col-md-3 fade-in-up">
     <button type="button" class="btn w-100 py-3 d-flex flex-column align-items-center gap-1 border service-filter active"
-            data-service-filter="all" style="border-radius:16px;background:white;box-shadow:var(--shadow);"
+            data-service-filter="all" style="border-radius:16px;"
             onclick="searchNearby('all', this)">
-      <i class="bi bi-grid-fill text-dark fs-2"></i>
+      <i class="bi bi-grid-fill fs-2"></i>
       <span class="small fw-semibold">All Services</span>
     </button>
   </div>
@@ -47,7 +59,7 @@
   ] %}
   <div class="col-6 col-md-3 fade-in-up">
     <button type="button" class="btn w-100 py-3 d-flex flex-column align-items-center gap-1 border"
-            style="border-radius:16px;background:white;box-shadow:var(--shadow);"
+            style="border-radius:16px;"
             data-service-filter="{{ stype }}" onclick="searchNearby('{{ stype }}', this)">
       <i class="bi bi-{{ icon }} text-{{ color }} fs-2"></i>
       <span class="small fw-semibold">{{ label }}</span>
@@ -175,8 +187,6 @@
       const selected = button.dataset.serviceFilter === filter;
       button.classList.toggle('active', selected);
       button.setAttribute('aria-pressed', String(selected));
-      button.style.borderColor = selected ? '#0d6efd' : '';
-      button.style.background = selected ? '#eef5ff' : 'white';
     });
 
     clearServiceResults();
@@ -222,7 +232,7 @@
         photo.src = `/api/google-place-photo?name=${encodeURIComponent(result.photo_name)}`;
         photo.onerror = () => {
           const fallback = document.createElement('div');
-          fallback.className = 'service-photo-fallback';
+          fallback.className = 'service-photo-fallback image-gradient-fallback image-gradient-services';
           fallback.innerHTML = '<i class="bi bi-image" aria-hidden="true"></i>';
           photo.replaceWith(fallback);
         };
@@ -241,7 +251,7 @@
         }
       } else {
         const fallback = document.createElement('div');
-        fallback.className = 'service-photo-fallback';
+        fallback.className = 'service-photo-fallback image-gradient-fallback image-gradient-services';
         fallback.innerHTML = '<i class="bi bi-image" aria-hidden="true"></i>';
         card.append(fallback);
       }
@@ -375,6 +385,11 @@
   }
 
   function requestCurrentLocation() {
+    if (document.body.dataset.locationSharing !== 'enabled') {
+      setLocationMessage('Location sharing is disabled. Enable it in Profile settings to search nearby services.', 'warning');
+      mapStatus.textContent = 'Location sharing disabled';
+      return;
+    }
     if (!navigator.geolocation) {
       setLocationMessage('This browser does not support location access.', 'danger');
       mapStatus.textContent = 'Location unavailable';

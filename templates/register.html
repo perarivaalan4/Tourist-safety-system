@@ -62,16 +62,16 @@
 
         <div style="border-top:1px solid var(--line);margin:20px 0 16px;padding-top:16px;">
           <div style="font-size:0.84rem;font-weight:600;color:#c5ced6;margin-bottom:12px;">
-            <i class="bi bi-telephone-forward"></i> Optional emergency contact
+            <i class="bi bi-telephone-forward"></i>             Emergency contact (required)
           </div>
           <div class="grid-2">
             <div class="field" style="margin-bottom:10px;">
               <label for="ecName">Contact name</label>
-              <input type="text" id="ecName" name="ecName" maxlength="100" placeholder="e.g. Rohan Sharma">
+              <input type="text" id="ecName" name="ecName" required maxlength="100" autocomplete="name" placeholder="e.g. Rohan Sharma">
             </div>
             <div class="field" style="margin-bottom:10px;">
               <label for="ecPhone">Contact phone</label>
-              <input type="tel" id="ecPhone" name="ecPhone" maxlength="20" placeholder="+91 98xxxxxxxx">
+              <input type="tel" id="ecPhone" name="ecPhone" required maxlength="20" autocomplete="tel" placeholder="+91 98xxxxxxxx">
             </div>
           </div>
           <div class="field" style="margin-bottom:4px;">

@@ -4,7 +4,7 @@
 <div class="page-header fade-in-up">
   <div>
     <h1 class="page-title text-danger"><i class="bi bi-alarm-fill me-2"></i>SOS Emergency Alert</h1>
-    <p class="page-subtitle">One-click emergency alert system — help arrives fast.</p>
+    <p class="page-subtitle">Send an SOS alert to SAFORA administrators. Contact local emergency services directly for urgent help.</p>
   </div>
 </div>
 
@@ -19,7 +19,7 @@
           </button>
         </div>
         <h5 class="fw-bold text-danger mb-2">Emergency Help</h5>
-        <p class="text-muted small">Tap the button above to instantly alert emergency services and all admins with your GPS location.</p>
+        <p class="text-muted small">Tap to send an alert to SAFORA administrators. SAFORA does not dispatch emergency services or guarantee a response.</p>
         <div class="d-flex justify-content-center gap-3 mt-3">
           <a href="tel:100" class="btn btn-outline-danger btn-sm"><i class="bi bi-telephone me-1"></i>Police 100</a>
           <a href="tel:102" class="btn btn-outline-success btn-sm"><i class="bi bi-heart-pulse me-1"></i>Ambulance 102</a>
@@ -41,7 +41,7 @@
           </div>
           <div class="mb-3 p-2 rounded-3 small" style="background:#222a33;border:1px solid #2b343e;">
             <i class="bi bi-geo-alt-fill text-primary me-1"></i>
-            <span id="locationStatus">GPS location will be automatically attached</span>
+            <span id="locationStatus">GPS is included only when location sharing and browser permission are enabled.</span>
           </div>
           <button type="submit" class="btn btn-danger w-100 fw-bold py-2">
             <i class="bi bi-alarm-fill me-2"></i>Send SOS Alert
@@ -123,8 +123,8 @@
 </div>
 
 <script>
-// Auto-fill GPS when page loads
-navigator.geolocation && navigator.geolocation.getCurrentPosition(pos => {
+// Attach location only when SAFORA location sharing is enabled.
+document.body.dataset.locationSharing === 'enabled' && navigator.geolocation && navigator.geolocation.getCurrentPosition(pos => {
   document.getElementById('sosLat').value = pos.coords.latitude;
   document.getElementById('sosLng').value = pos.coords.longitude;
   document.getElementById('locationStatus').innerHTML =

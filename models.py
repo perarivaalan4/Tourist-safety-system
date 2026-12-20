@@ -1,6 +1,5 @@
 from datetime import datetime, timezone
 
-
 def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 import re
@@ -8,8 +7,16 @@ import re
 import mongoengine
 from flask import abort
 from flask_login import UserMixin
-from mongoengine import BooleanField, DateTimeField, Document, FloatField, IntField
-from mongoengine import StringField
+from mongoengine import (
+    BooleanField,
+    DateTimeField,
+    DictField,
+    Document,
+    FloatField,
+    IntField,
+    ListField,
+    StringField,
+)
 from pymongo import ReturnDocument
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -73,9 +80,10 @@ class MongoSession:
         if model_name == "User":
             for child in (
                 LiveLocation, CurrentLocation, SOSAlert, Incident, EmergencyContact, Review,
-                Favourite, TravelHistory, Notification,
+                Favourite, TravelHistory, Notification, SupportRequest,
             ):
                 child.objects(user_id=document.id).delete()
+            Notification.objects(related_user_id=document.id).delete()
         elif model_name == "TouristPlace":
             for child in (Review, Favourite, TravelHistory):
                 child.objects(place_id=document.id).delete()
@@ -89,6 +97,7 @@ class MongoSession:
 class MongoDatabase:
     def __init__(self):
         self.session = MongoSession()
+        self.client = None
 
     def init_app(self, app):
         uri = app.config.get("MONGODB_URI")
@@ -96,13 +105,22 @@ class MongoDatabase:
             raise RuntimeError(
                 "MONGODB_URI is required. Set it in the environment or .env file."
             )
-        mongoengine.connect(
+        self.client = mongoengine.connect(
             db=app.config["MONGODB_DB"],
             host=uri,
             alias="default",
             serverSelectionTimeoutMS=app.config.get(
-                "MONGODB_SERVER_SELECTION_TIMEOUT_MS", 5000
+                "MONGODB_SERVER_SELECTION_TIMEOUT_MS", 10000
             ),
+            connectTimeoutMS=app.config.get("MONGODB_CONNECT_TIMEOUT_MS", 10000),
+            socketTimeoutMS=app.config.get("MONGODB_SOCKET_TIMEOUT_MS", 20000),
+            waitQueueTimeoutMS=app.config.get(
+                "MONGODB_WAIT_QUEUE_TIMEOUT_MS", 10000
+            ),
+            maxPoolSize=app.config.get("MONGODB_MAX_POOL_SIZE", 50),
+            minPoolSize=0,
+            retryReads=True,
+            appName="SAFORA",
         )
 
     def create_all(self):
@@ -144,6 +162,20 @@ class User(UserMixin, BaseDocument):
     profile_pic = StringField(default="default.png", max_length=255)
     created_at = DateTimeField(default=utcnow)
     last_seen = DateTimeField(default=utcnow)
+    last_lat = FloatField()
+    last_lng = FloatField()
+    zone_ids = ListField()
+    last_location_at = DateTimeField()
+    notification_preferences = DictField(default=lambda: {
+        "safety": True,
+        "sos": True,
+        "general": True,
+    })
+    location_sharing_enabled = BooleanField(default=True)
+    accessibility_preferences = DictField(default=lambda: {
+        "text_size": "normal",
+        "high_contrast": False,
+    })
 
     @property
     def is_active(self):
@@ -372,11 +404,24 @@ class Notification(BaseDocument):
     title = StringField(required=True, max_length=200)
     message = StringField()
     notif_type = StringField(default="info", max_length=30)
+    category = StringField(default="general", max_length=20)
     is_read = BooleanField(default=False)
+    related_user_id = IntField()
+    created_at = DateTimeField(default=utcnow)
+
+
+class SupportRequest(BaseDocument):
+    meta = {"collection": "support_requests"}
+
+    user_id = IntField(required=True)
+    category = StringField(required=True, max_length=30)
+    subject = StringField(required=True, max_length=120)
+    message = StringField(required=True, max_length=4000)
+    status = StringField(default="new", max_length=20)
     created_at = DateTimeField(default=utcnow)
 
 
 DOCUMENT_MODELS = (
     User, TouristPlace, LiveLocation, CurrentLocation, SOSAlert, Incident, DangerZone,
-    EmergencyContact, Review, Favourite, TravelHistory, Notification,
+    EmergencyContact, Review, Favourite, TravelHistory, Notification, SupportRequest,
 )

@@ -1,0 +1,55 @@
+[data-role="admin"] .input-group-text {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+}
+
+[data-role="admin"] .table-hover > tbody > tr:hover > * {
+  color: var(--text-primary);
+}
+
+[data-role="admin"] .progress {
+  background: var(--bg-elevated);
+}
+
+[data-role="admin"] .modal-content {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+[data-role="admin"] .modal-header,
+[data-role="admin"] .modal-footer {
+  border-color: var(--border-subtle);
+}
+
+[data-role="admin"] .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+[data-role="admin"] .badge.bg-primary {
+  background-color: var(--accent) !important;
+}
+
+[data-role="admin"] .badge.bg-secondary {
+  background: var(--bg-elevated) !important;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+[data-role="admin"] .gm-style .gm-style-iw-c {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+[data-role="admin"] .gm-style .gm-style-iw-tc::after {
+  background: var(--bg-panel);
+}
+
+[data-role="admin"] .gm-style .gm-style-iw-d {
+  color: var(--text-primary);
+}
+
+[data-role="admin"] .gm-style .gm-ui-hover-effect {
+  filter: invert(1);
+}

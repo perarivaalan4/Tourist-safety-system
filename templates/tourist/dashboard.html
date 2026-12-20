@@ -375,13 +375,13 @@ function renderDashboardPlaces(features, userLat, userLng) {
       img.alt = props.name || 'Tourist attraction';
       img.loading = 'lazy';
       img.onerror = () => {
-        const fb = el('div', 'dash-place-fallback');
+        const fb = el('div', 'dash-place-fallback image-gradient-fallback image-gradient-dashboard');
         fb.innerHTML = '<i class="bi bi-image"></i>';
         img.replaceWith(fb);
       };
       media.appendChild(img);
     } else {
-      const fb = el('div', 'dash-place-fallback');
+      const fb = el('div', 'dash-place-fallback image-gradient-fallback image-gradient-dashboard');
       fb.innerHTML = '<i class="bi bi-geo-alt-fill"></i>';
       media.appendChild(fb);
     }
@@ -466,6 +466,14 @@ function loadLocationAndSafety() {
   const locText = document.getElementById('locationStatusText');
   const coordsEl = document.getElementById('coordsDisplay');
   const placeStatus = document.getElementById('dashboardPlacesStatus');
+  if (document.body.dataset.locationSharing !== 'enabled') {
+    dot.classList.add('denied');
+    locText.textContent = 'Location sharing is paused';
+    coordsEl.textContent = 'Enable location sharing in Profile settings to use safety monitoring.';
+    placeStatus.textContent = 'Location sharing is disabled. Explore Places remains available.';
+    document.getElementById('safetyLabel').textContent = 'Location off';
+    return;
+  }
   if (!navigator.geolocation) {
     dot.classList.add('denied');
     locText.textContent = 'Geolocation unavailable';

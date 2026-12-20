@@ -100,8 +100,8 @@ function initMap() {
     const iw = new google.maps.InfoWindow({
       content: `<div style="min-width:160px;">
         <strong>${t.name}</strong><br>
-        <span style="font-size:11px;color:#6b7280;">${t.email}</span><br>
-        <span style="font-size:11px;color:#10b981;"><i>Last seen: ${t.updated}</i></span>
+        <span style="font-size:11px;color:#93a1ae;">${t.email}</span><br>
+        <span style="font-size:11px;color:#62d98b;"><i>Last seen: ${t.updated}</i></span>
       </div>`
     });
     marker.addListener('click', () => iw.open(map, marker));

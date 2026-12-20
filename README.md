@@ -2,6 +2,15 @@
 
 Flask + MongoDB application for tourist safety, nearby essential services, SOS alerts, incident reporting, danger-zone warnings and authority monitoring.
 
+## Project organization
+
+- `app.py` creates the Flask application and registers application-wide configuration, security handlers and CLI commands.
+- `routes.py` contains the existing Flask endpoints and preserves all public URL and endpoint names.
+- `models.py` defines the MongoEngine documents and MongoDB collection mappings.
+- `services/` contains external integrations and reusable provider clients.
+- `utils/` contains shared validation, location and upload helpers.
+- `templates/`, `static/`, `tests/` and `uploads/` contain the frontend, regression tests and runtime uploaded files.
+
 ## Requirements
 - Python 3.10+ (3.11/3.12 recommended)
 - MongoDB Atlas or MongoDB server
@@ -42,9 +51,12 @@ No default administrator or tourist credentials are created. Do not reintroduce 
 - Danger-zone notifications are deduplicated for 30 minutes per zone.
 - Admin dashboard highlights active SOS alerts instead of mixing resolved alerts into the emergency summary.
 - Tourist navigation is simplified: nearby services is the primary nearby/safety entry point; map and nearby-place pages remain accessible through links/routes.
+- Authenticated users can manage personal information, profile images, passwords, in-app notification preferences, location sharing, accessibility preferences, emergency contacts and account deletion from Profile & Settings. Profile uploads are signature-checked images stored under randomized names in `uploads/`.
+- In-app feedback is saved to MongoDB; no support email delivery or support inbox is implemented. Legal pages describe the repository's current behavior and require review by the deployment operator before production.
+- `APP_VERSION`, `SAFORA_TEAM_NAME` and `SAFORA_SUPPORT_EMAIL` are optional environment settings for truthful About/support details. Keep them blank or use the defaults until the values are verified.
 
 ## Important limitations before real-world deployment
-This is not a certified emergency-response platform. SOS delivery currently means the alert is stored in MongoDB and visible in the authority dashboard; it does not guarantee that an authority has received, acknowledged or acted on it. There is no SMS/telephony dispatch, push-notification service, guaranteed real-time event stream, multi-region failover, formal audit trail, comprehensive automated test suite or independent security assessment. Browser location depends on HTTPS, device permissions and connectivity. Safety scores and danger-zone checks are advisory and must not be presented as guarantees of safety.
+This is not a certified emergency-response platform. SOS delivery currently means the alert is stored in MongoDB and visible in the authority dashboard; it does not guarantee that an authority has received, acknowledged or acted on it. There is no SMS/telephony dispatch, push-notification service, guaranteed real-time event stream, multi-region failover, formal audit trail, comprehensive automated test suite or independent security assessment. Browser location depends on HTTPS, device permissions and connectivity. Turning off location sharing clears stored live-location records, but coordinates already attached to SOS alerts or incident reports remain with those records until they are deleted. Safety scores and danger-zone checks are advisory and must not be presented as guarantees of safety.
 
 Before production use, add automated integration tests against a dedicated test database, load tests, persistent rate limiting (e.g. Redis-backed), audit logging, operational alerting, formal privacy/data-retention controls and an incident-response process.
 

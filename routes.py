@@ -43,50 +43,49 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     send_file,
     send_from_directory,
     url_for,
 )
 from flask_login import current_user, login_required, login_user, logout_user
+from mongoengine.errors import NotUniqueError
+from pymongo.errors import ConnectionFailure
 from models import (
     CurrentLocation,
     DangerZone,
     EmergencyContact,
     Favourite,
     Incident,
+    LiveLocation,
     Notification,
     Review,
     SOSAlert,
+    SupportRequest,
     TouristPlace,
     TravelHistory,
     User,
     db,
 )
-from werkzeug.utils import secure_filename
+from services.google_places_service import api_keys as api_keys_from_service
+from services.google_places_service import get_nearby, get_reviews
+from utils.validators import haversine, password_strength_error, validate_email, validate_phone
+from utils.uploads import allowed_file, delete_upload as _delete_upload, save_upload
 
 main = Blueprint('main', __name__)
 
-# ─── Helpers ───────────────────────────────────────────────────────────────
+# â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in current_app.config['ALLOWED_EXTENSIONS']
+_validate_email = validate_email
+_validate_phone = validate_phone
+_password_strength_error = password_strength_error
 
-def save_upload(file, prefix='file'):
-    if file and allowed_file(file.filename):
-        header = file.stream.read(12)
-        file.stream.seek(0)
-        valid_signatures = (header.startswith(b'\x89PNG\r\n\x1a\n') or header.startswith(b'\xff\xd8\xff') or header.startswith(b'RIFF') and header[8:12] == b'WEBP')
-        if not valid_signatures:
-            return None
-        original = secure_filename(file.filename)
-        if not original:
-            return None
-        import secrets
-        filename = secure_filename(f"{prefix}_{secrets.token_hex(12)}_{original}")
-        path = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
-        file.save(path)
-        return filename
-    return None
+
+def _notification_enabled(user_id, category):
+    user = User.objects(id=user_id).first()
+    preferences = (user.notification_preferences or {}) if user else {}
+    return preferences.get(category, True) is not False
+
 
 def admin_required(f):
     @wraps(f)
@@ -97,30 +96,40 @@ def admin_required(f):
         return f(*args, **kwargs)
     return decorated
 
-def haversine(lat1, lon1, lat2, lon2):
-    R = 6371000
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlambda = math.radians(lon2 - lon1)
-    a = math.sin(dphi/2)**2 + math.cos(phi1)*math.cos(phi2)*math.sin(dlambda/2)**2
-    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+def add_notification(user_id, title, message, notif_type='info', category='general',
+                     related_user_id=None):
+    if not _notification_enabled(user_id, category):
+        return
+    Notification(
+        user_id=user_id, title=title, message=message, notif_type=notif_type,
+        category=category, related_user_id=related_user_id,
+    ).save()
 
-def add_notification(user_id, title, message, notif_type='info'):
-    n = Notification(user_id=user_id, title=title, message=message, notif_type=notif_type)
-    db.session.add(n)
-    db.session.commit()
 
-# ─── Auth ──────────────────────────────────────────────────────────────────
+def _logout_and_clear_session():
+    logout_user()
+    remember_state = session.get('_remember')
+    session.clear()
+    if remember_state:
+        session['_remember'] = remember_state
+
+
+# â”€â”€â”€ Auth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/healthz')
 def healthz():
     try:
         import mongoengine
-        mongoengine.get_connection().admin.command('ping')
+        mongoengine.get_connection(alias='default').admin.command('ping')
         return jsonify({'status': 'ok'}), 200
-    except Exception:
-        current_app.logger.exception('Health check failed')
-        return jsonify({'status': 'error'}), 503
+    except ConnectionFailure as exc:
+        current_app.logger.warning(
+            'MongoDB health check failed (%s).', type(exc).__name__
+        )
+        return jsonify({
+            'status': 'error',
+            'error': 'MongoDB is temporarily unavailable.',
+        }), 503
 
 
 @main.route('/')
@@ -135,32 +144,43 @@ def index():
 def register():
     if request.method == 'POST':
         name = request.form.get('name','').strip()
-        email = request.form.get('email','').strip().lower()
-        phone = request.form.get('phone','').strip()
+        try:
+            email = _validate_email(request.form.get('email'))
+            phone = _validate_phone(request.form.get('phone'))
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return render_template('register.html')
         password = request.form.get('password','')
         if not name or not email or not password:
             flash('All fields are required.', 'danger')
             return render_template('register.html')
-        if len(name) > 100 or len(email) > 120 or '@' not in email or len(password) < 10:
+        if len(name) > 100 or len(password) < 10:
             flash('Enter valid details. Password must be at least 10 characters.', 'danger')
             return render_template('register.html')
         if User.query.filter_by(email=email).first():
             flash('Email already registered.', 'danger')
             return render_template('register.html')
+        ec_name = request.form.get('ecName', '').strip()
+        ec_phone = request.form.get('ecPhone', '').strip()
+        ec_relation = request.form.get('ecRelation', '').strip()[:50]
+        if not ec_name or len(ec_name) > 100:
+            flash('Enter an emergency contact name of up to 100 characters.', 'danger')
+            return render_template('register.html')
+        try:
+            ec_phone = _validate_phone(ec_phone, required=True)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return render_template('register.html')
         u = User(name=name, email=email, phone=phone, role='tourist')
         u.set_password(password)
         db.session.add(u)
-        ec_name = request.form.get('ecName', '').strip()[:100]
-        ec_phone = request.form.get('ecPhone', '').strip()[:20]
-        ec_relation = request.form.get('ecRelation', '').strip()[:50]
-        if ec_name and ec_phone:
-            db.session.add(EmergencyContact(
-                user_id=u.id,
-                name=ec_name,
-                phone=ec_phone,
-                relation=ec_relation or 'Emergency Contact',
-                is_primary=True,
-            ))
+        db.session.add(EmergencyContact(
+            user_id=u.id,
+            name=ec_name,
+            phone=ec_phone,
+            relation=ec_relation or 'Emergency Contact',
+            is_primary=True,
+        ))
         db.session.commit()
         flash('Registration successful! Please login.', 'success')
         return redirect(url_for('main.login'))
@@ -175,7 +195,7 @@ def login():
         if u and u.is_active_user and u.check_password(password):
             login_user(u)
             u.last_seen = utcnow()
-            db.session.commit()
+            u.save()
             if u.role == 'admin':
                 return redirect(url_for('main.admin_dashboard'))
             return redirect(url_for('main.tourist_dashboard'))
@@ -185,11 +205,11 @@ def login():
 @main.route('/logout', methods=['POST'])
 @login_required
 def logout():
-    logout_user()
+    _logout_and_clear_session()
     flash('Logged out successfully.', 'info')
-    return redirect(url_for('main.index'))
+    return redirect(url_for('main.login'))
 
-# ─── Tourist Dashboard ─────────────────────────────────────────────────────
+# â”€â”€â”€ Tourist Dashboard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/dashboard')
 @login_required
@@ -204,7 +224,7 @@ def tourist_dashboard():
                            recent_incidents=recent_incidents, notifications=notifications,
                            fav_count=fav_count, history_count=history_count)
 
-# ─── Tourist Places ─────────────────────────────────────────────────────────
+# â”€â”€â”€ Tourist Places â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/places')
 @login_required
@@ -253,7 +273,7 @@ def place_detail(place_id):
                            is_fav=is_fav, user_review=user_review,
                            api_key=current_app.config['GOOGLE_MAPS_API_KEY'])
 
-# ─── Reviews ────────────────────────────────────────────────────────────────
+# â”€â”€â”€ Reviews â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/places/<int:place_id>/review', methods=['POST'])
 @login_required
@@ -290,7 +310,7 @@ def delete_review(review_id):
     flash('Review deleted.', 'info')
     return redirect(url_for('main.place_detail', place_id=place_id))
 
-# ─── Favourites ─────────────────────────────────────────────────────────────
+# â”€â”€â”€ Favourites â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/favourite/<int:place_id>', methods=['POST'])
 @login_required
@@ -311,7 +331,7 @@ def favourites():
     places = [f.place for f in favs]
     return render_template('tourist/favourites.html', places=places)
 
-# ─── Travel History ──────────────────────────────────────────────────────────
+# â”€â”€â”€ Travel History â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/travel-history')
 @login_required
@@ -319,7 +339,7 @@ def travel_history():
     history = TravelHistory.query.filter_by(user_id=current_user.id).order_by('-visited_at').all()
     return render_template('tourist/travel_history.html', history=history)
 
-# ─── Maps ────────────────────────────────────────────────────────────────────
+# â”€â”€â”€ Maps â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/map')
 @login_required
@@ -329,13 +349,16 @@ def map_view():
     return render_template('tourist/map.html', places=places, danger_zones=danger_zones,
                            api_key=current_app.config['GOOGLE_MAPS_API_KEY'])
 
-# ─── SOS ─────────────────────────────────────────────────────────────────────
+# â”€â”€â”€ SOS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/sos', methods=['GET','POST'])
 @login_required
 def sos():
     if request.method == 'POST':
-        lat, lng = request.form.get('latitude'), request.form.get('longitude')
+        lat, lng = (
+            (request.form.get('latitude'), request.form.get('longitude'))
+            if current_user.location_sharing_enabled else (None, None)
+        )
         try:
             lat = float(lat) if lat not in (None, '') else None
             lng = float(lng) if lng not in (None, '') else None
@@ -351,9 +374,11 @@ def sos():
         db.session.commit()
         admins = User.query.filter_by(role='admin', is_active_user=True).all()
         for admin in admins:
-            Notification(user_id=admin.id, title=f'SOS from {current_user.name}',
-                         message='A tourist has triggered an emergency SOS. Open the SOS console for details.',
-                         notif_type='danger').save()
+            add_notification(
+                admin.id, f'SOS from {current_user.name}',
+                'A tourist has triggered an emergency SOS. Open the SOS console for details.',
+                'danger', category='sos', related_user_id=current_user.id,
+            )
         my_sos = SOSAlert.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
         flash('SOS alert recorded. If you are in immediate danger, contact local emergency services too.', 'success')
         return redirect(url_for('main.sos'))
@@ -364,6 +389,8 @@ def sos():
 @login_required
 def quick_sos():
     data = request.get_json(silent=True) or {}
+    if not current_user.location_sharing_enabled:
+        data = {}
     try:
         lat = float(data['lat']) if data.get('lat') is not None else None
         lng = float(data['lng']) if data.get('lng') is not None else None
@@ -378,12 +405,14 @@ def quick_sos():
     db.session.commit()
     admins = User.query.filter_by(role='admin', is_active_user=True).all()
     for admin in admins:
-        Notification(user_id=admin.id, title=f'QUICK SOS from {current_user.name}',
-                     message='A tourist has triggered an emergency SOS. Open the SOS console for details.',
-                     notif_type='danger').save()
+        add_notification(
+            admin.id, f'QUICK SOS from {current_user.name}',
+            'A tourist has triggered an emergency SOS. Open the SOS console for details.',
+            'danger', category='sos', related_user_id=current_user.id,
+        )
     return jsonify({'status': 'ok', 'id': alert.id}), 201
 
-# ─── Incident Reporting ───────────────────────────────────────────────────────
+# â”€â”€â”€ Incident Reporting â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/incidents')
 @login_required
@@ -417,7 +446,7 @@ def report_incident():
         return redirect(url_for('main.incidents'))
     return render_template('tourist/report_incident.html')
 
-# ─── Emergency Contacts ───────────────────────────────────────────────────────
+# â”€â”€â”€ Emergency Contacts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/emergency-contacts')
 @login_required
@@ -425,20 +454,45 @@ def emergency_contacts():
     contacts = EmergencyContact.query.filter_by(user_id=current_user.id).all()
     return render_template('tourist/emergency_contacts.html', contacts=contacts)
 
+
+def _emergency_contact_values(form):
+    name = (form.get('name') or '').strip()
+    if not name or len(name) > 100:
+        raise ValueError('Enter a contact name of up to 100 characters.')
+    phone = _validate_phone(form.get('phone'), required=True)
+    relation = (form.get('relation') or '').strip()
+    email = _validate_email(form.get('email'), required=False)
+    if len(relation) > 50:
+        raise ValueError('Relationship must be 50 characters or fewer.')
+    return {
+        'name': name,
+        'phone': phone,
+        'relation': relation,
+        'email': email,
+        'is_primary': 'is_primary' in form,
+    }
+
+
+def _save_primary_contact(user_id, contact):
+    if contact.is_primary:
+        EmergencyContact.objects(user_id=user_id, is_primary=True).update(
+            set__is_primary=False
+        )
+    contact.save()
+
+
 @main.route('/emergency-contacts/add', methods=['GET','POST'])
 @login_required
 def add_emergency_contact():
     if request.method == 'POST':
-        c = EmergencyContact(
-            user_id=current_user.id,
-            name=request.form.get('name'),
-            phone=request.form.get('phone'),
-            relation=request.form.get('relation'),
-            email=request.form.get('email'),
-            is_primary='is_primary' in request.form
-        )
-        db.session.add(c)
-        db.session.commit()
+        try:
+            values = _emergency_contact_values(request.form)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return render_template('tourist/emergency_contact_form.html',
+                                   contact=request.form)
+        c = EmergencyContact(user_id=current_user.id, **values)
+        _save_primary_contact(current_user.id, c)
         flash('Contact added!', 'success')
         return redirect(url_for('main.emergency_contacts'))
     return render_template('tourist/emergency_contact_form.html', contact=None)
@@ -448,15 +502,17 @@ def add_emergency_contact():
 def edit_emergency_contact(cid):
     c = EmergencyContact.query.get_or_404(cid)
     if c.user_id != current_user.id:
-        flash('Unauthorized.', 'danger')
-        return redirect(url_for('main.emergency_contacts'))
+        abort(404)
     if request.method == 'POST':
-        c.name = request.form.get('name')
-        c.phone = request.form.get('phone')
-        c.relation = request.form.get('relation')
-        c.email = request.form.get('email')
-        c.is_primary = 'is_primary' in request.form
-        db.session.commit()
+        try:
+            values = _emergency_contact_values(request.form)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return render_template('tourist/emergency_contact_form.html',
+                                   contact=request.form)
+        for field, value in values.items():
+            setattr(c, field, value)
+        _save_primary_contact(current_user.id, c)
         flash('Contact updated!', 'success')
         return redirect(url_for('main.emergency_contacts'))
     return render_template('tourist/emergency_contact_form.html', contact=c)
@@ -466,22 +522,18 @@ def edit_emergency_contact(cid):
 def delete_emergency_contact(cid):
     c = EmergencyContact.query.get_or_404(cid)
     if c.user_id != current_user.id:
-        flash('Unauthorized.', 'danger')
-    else:
-        db.session.delete(c)
-        db.session.commit()
-        flash('Contact deleted.', 'info')
+        abort(404)
+    db.session.delete(c)
+    flash('Contact deleted.', 'info')
     return redirect(url_for('main.emergency_contacts'))
 
-# ─── Notifications ────────────────────────────────────────────────────────────
+# â”€â”€â”€ Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/notifications')
 @login_required
 def notifications():
     notifs = Notification.query.filter_by(user_id=current_user.id).order_by('-created_at').all()
-    for n in notifs:
-        n.is_read = True
-    db.session.commit()
+    Notification.objects(user_id=current_user.id, is_read=False).update(set__is_read=True)
     return render_template('tourist/notifications.html', notifications=notifs)
 
 @main.route('/notifications/count')
@@ -490,11 +542,13 @@ def notif_count():
     count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
     return jsonify({'count': count})
 
-# ─── Live Location ────────────────────────────────────────────────────────────
+# â”€â”€â”€ Live Location â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/location/update', methods=['POST'])
 @login_required
 def update_location():
+    if not current_user.location_sharing_enabled:
+        return jsonify({'error': 'Location sharing is disabled in your profile settings.'}), 403
     data = request.get_json(silent=True) or {}
     try:
         lat, lng = float(data['lat']), float(data['lng'])
@@ -504,8 +558,7 @@ def update_location():
     except (KeyError, TypeError, ValueError):
         return jsonify({'error': 'Valid latitude and longitude are required.'}), 400
 
-    # Update one current-location record per tourist. Existing historical LiveLocation
-    # documents are left untouched; this avoids destructive cleanup of older data.
+    # Keep one current location per tourist instead of retaining a tracking trail.
     loc = CurrentLocation.objects(user_id=current_user.id).first()
     if loc is None:
         loc = CurrentLocation(user_id=current_user.id, latitude=lat, longitude=lng,
@@ -526,17 +579,19 @@ def update_location():
             title = f'Danger Zone: {zone.name}'
             recent = Notification.objects(user_id=current_user.id, title=title,
                 created_at__gte=utcnow() - timedelta(minutes=30)).first()
-            if recent is None:
+            if recent is None and _notification_enabled(current_user.id, 'safety'):
                 Notification(user_id=current_user.id, title=title,
                     message=f'You are inside a {zone.risk_level} risk zone: {zone.name}',
-                    notif_type='warning').save()
+                    notif_type='warning', category='safety').save()
     return jsonify({'status': 'ok', 'warnings': warnings})
 
-# ─── Safe Route Check ─────────────────────────────────────────────────────────
+# â”€â”€â”€ Safe Route Check â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/safe-route', methods=['POST'])
 @login_required
 def safe_route():
+    if not current_user.location_sharing_enabled:
+        return jsonify({'error': 'Location sharing is disabled in your profile settings.'}), 403
     data = request.get_json(silent=True) or {}
     # Simple check: destination in danger zone?
     try:
@@ -553,7 +608,7 @@ def safe_route():
     score = max(0, 100 - len(dangers) * 25)
     return jsonify({'score': score, 'dangers': dangers})
 
-# ─── Nearby Services ──────────────────────────────────────────────────────────
+# â”€â”€â”€ Nearby Services â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/nearby-services')
 @login_required
@@ -564,244 +619,18 @@ def nearby_services():
         api_key=current_app.config.get('GOOGLE_MAPS_API_KEY', '')
     )
 
+# Compatibility wrappers: route/test callers remain unchanged while the
+# provider implementation lives in the service layer.
 def _google_places_api_keys():
-    keys = []
-    for value in (
-        current_app.config.get('GOOGLE_PLACES_API_KEY'),
-        current_app.config.get('GOOGLE_PLACES_API_KEY_FALLBACK'),
-        current_app.config.get('GOOGLE_MAPS_API_KEY'),
-    ):
-        key = value.strip() if isinstance(value, str) else ''
-        if key and key not in keys:
-            keys.append(key)
-    return keys
+    return api_keys_from_service()
 
 
 def _google_places(lat, lon, radius, dataset):
-    """Fetch Google Places API (New) POIs server-side and normalize them."""
-    api_keys = _google_places_api_keys()
-    if not api_keys:
-        return None, (jsonify({'error': 'Google Places API key is not configured. Add GOOGLE_PLACES_API_KEY to your .env file.'}), 503)
-
-    if dataset == 'tourism':
-        type_categories = (
-            ('tourist_attraction', 'attraction'),
-            ('museum', 'museum'),
-            ('park', 'nature'),
-        )
-    elif dataset == 'hospitality':
-        type_categories = (
-            ('lodging', 'hotel'),
-            ('restaurant', 'restaurant'),
-        )
-    else:
-        type_categories = (
-            ('hospital', 'hospital'),
-            ('pharmacy', 'pharmacy'),
-            ('police', 'police'),
-            ('atm', 'atm'),
-            ('gas_station', 'gas_station'),
-            ('lodging', 'hotel'),
-            ('restaurant', 'restaurant'),
-        )
-
-    output = []
-    seen = set()
-    for google_type, category in type_categories:
-        url = 'https://places.googleapis.com/v1/places:searchNearby'
-        body = json.dumps({
-            'includedTypes': [google_type],
-            'locationRestriction': {
-                'circle': {
-                    'center': {'latitude': lat, 'longitude': lon},
-                    'radius': float(radius),
-                }
-            },
-            'maxResultCount': 20,
-        }).encode('utf-8')
-        # Photos are requested for both attractions and essential services.
-        # Google returns an empty/missing photos array for places without imagery.
-        field_mask = 'places.id,places.displayName,places.formattedAddress,places.location,places.types,places.rating,places.userRatingCount,places.photos'
-        data = None
-        last_http_error = None
-        last_request_error = None
-        succeeded = False
-        for api_key in api_keys:
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=body,
-                    headers={
-                        'Content-Type': 'application/json',
-                        'X-Goog-Api-Key': api_key,
-                        'X-Goog-FieldMask': field_mask,
-                        'User-Agent': 'SAFORA-Tourist-Safety/1.0',
-                    },
-                    method='POST',
-                )
-                with urllib.request.urlopen(req, timeout=20) as response:
-                    data = json.loads(response.read().decode('utf-8'))
-                succeeded = True
-                break
-            except urllib.error.HTTPError as exc:
-                last_http_error = exc
-                current_app.logger.warning('Google Places (New) HTTP %s (%s); trying another configured key.', exc.code, google_type)
-            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                last_request_error = exc
-                current_app.logger.warning('Google Places %s request failed; trying another configured key: %s', google_type, exc)
-        if not succeeded and last_http_error is not None:
-            exc = last_http_error
-            detail = ''
-            try:
-                payload = json.loads(exc.read().decode('utf-8', errors='replace'))
-                detail = payload.get('error', {}).get('message') or payload.get('message') or ''
-            except (TypeError, ValueError, json.JSONDecodeError):
-                pass
-            current_app.logger.warning('Google Places (New) HTTP %s (%s): %s', exc.code, google_type, detail)
-            status = 503 if exc.code in (429, 502, 503, 504) else 502
-            return None, (jsonify({'error': f'Google Places rejected the {dataset} search (HTTP {exc.code}).', 'provider_status': exc.code}), status)
-        if not succeeded:
-            current_app.logger.warning('Google Places %s request failed after trying configured keys: %s', google_type, last_request_error)
-            return None, (jsonify({'error': 'Google Places is temporarily unavailable. Please retry shortly.'}), 503)
-        if not isinstance(data, dict):
-            return None, (jsonify({'error': 'Google Places returned an invalid response.'}), 502)
-
-        for place in data.get('places', []):
-            place_id = place.get('id')
-            location = place.get('location') or {}
-            lat_value = location.get('latitude')
-            lng_value = location.get('longitude')
-            if lat_value is None or lng_value is None:
-                continue
-            google_types = place.get('types') or []
-            if dataset != 'tourism' and google_type not in google_types:
-                continue
-            unique_id = place_id or f"{lng_value}:{lat_value}:{category}"
-            if unique_id in seen:
-                continue
-            seen.add(unique_id)
-
-            if dataset == 'tourism':
-                if 'museum' in google_types:
-                    result_category = 'museum'
-                elif 'park' in google_types:
-                    result_category = 'nature'
-                else:
-                    result_category = category
-            else:
-                result_category = category
-
-            defaults = {
-                'hospital': 'Hospital / Clinic',
-                'pharmacy': 'Pharmacy',
-                'police': 'Police Station',
-                'atm': 'ATM',
-                'gas_station': 'Petrol Pump',
-                'hotel': 'Hotel',
-                'restaurant': 'Restaurant',
-            }
-            labels = {
-                'attraction': 'Tourist Attraction',
-                'heritage': 'Heritage Site',
-                'nature': 'Park / Garden',
-                'museum': 'Museum',
-            }
-            photos = place.get('photos') or []
-            first_photo = next((photo for photo in photos if isinstance(photo, dict) and photo.get('name')), {})
-            photo_attributions = [
-                {
-                    'display_name': item.get('displayName'),
-                    'uri': item.get('uri'),
-                }
-                for item in (first_photo.get('authorAttributions') or [])
-                if isinstance(item, dict) and item.get('displayName')
-            ]
-            output.append({
-                'properties': {
-                    'id': unique_id,
-                    'name': (
-                        (place.get('displayName') or {}).get('text')
-                        or labels.get(result_category)
-                        or defaults.get(result_category)
-                        or 'Place'
-                    ),
-                    'address': place.get('formattedAddress') or 'Address not available',
-                    'category': result_category,
-                    'categories': google_types,
-                    'rating': place.get('rating'),
-                    'user_rating_count': place.get('userRatingCount'),
-                    'place_id': place_id,
-                    'photo_name': first_photo.get('name'),
-                    'photo_attributions': photo_attributions,
-                    'google_maps_url': f"https://www.google.com/maps/place/?q=place_id:{place_id}" if place_id else None,
-                },
-                'geometry': {'coordinates': [float(lng_value), float(lat_value)]}
-            })
-    return {'features': output, 'count': len(output), 'provider': 'Google Places'}, None
+    return get_nearby(lat, lon, radius, dataset, opener=urllib.request.urlopen)
 
 
 def _google_place_reviews(place_id):
-    """Fetch current Google Places rating and reviews for one place."""
-    api_keys = _google_places_api_keys()
-    if not api_keys:
-        return None, (jsonify({'error': 'Google Places API key is not configured.'}), 503)
-
-    url = 'https://places.googleapis.com/v1/places/' + urllib.parse.quote(place_id, safe='')
-    data = None
-    last_http_error = None
-    last_request_error = None
-    succeeded = False
-    for api_key in api_keys:
-        req = urllib.request.Request(
-            url,
-            headers={
-                'X-Goog-Api-Key': api_key,
-                'X-Goog-FieldMask': 'rating,userRatingCount,reviews',
-                'User-Agent': 'SAFORA-Tourist-Safety/1.0',
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=20) as response:
-                data = json.loads(response.read().decode('utf-8'))
-            succeeded = True
-            break
-        except urllib.error.HTTPError as exc:
-            last_http_error = exc
-            current_app.logger.warning('Google Places review request failed (HTTP %s); trying another configured key.', exc.code)
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            last_request_error = exc
-            current_app.logger.warning('Google Places review request failed; trying another configured key: %s', exc)
-    if not succeeded and last_http_error is not None:
-        exc = last_http_error
-        current_app.logger.warning('Google Places review request failed (HTTP %s).', exc.code)
-        status = 503 if exc.code in (429, 502, 503, 504) else 502
-        return None, (jsonify({'error': f'Google Places rejected the reviews request (HTTP {exc.code}).'}), status)
-    if not succeeded:
-        current_app.logger.warning('Google Places review request failed after trying configured keys: %s', last_request_error)
-        return None, (jsonify({'error': 'Google Places reviews are temporarily unavailable. Please retry shortly.'}), 503)
-    if not isinstance(data, dict):
-        return None, (jsonify({'error': 'Google Places returned an invalid reviews response.'}), 502)
-
-    reviews = []
-    for review in data.get('reviews') or []:
-        if not isinstance(review, dict):
-            continue
-        author = review.get('authorAttribution') or {}
-        review_text = review.get('text') or {}
-        reviews.append({
-            'rating': review.get('rating'),
-            'text': review_text.get('text') if isinstance(review_text, dict) else '',
-            'relative_publish_time': review.get('relativePublishTimeDescription'),
-            'author_name': author.get('displayName') if isinstance(author, dict) else None,
-            'author_uri': author.get('uri') if isinstance(author, dict) else None,
-            'google_maps_uri': review.get('googleMapsUri'),
-        })
-
-    return {
-        'rating': data.get('rating'),
-        'user_rating_count': data.get('userRatingCount'),
-        'reviews': reviews,
-    }, None
+    return get_reviews(place_id, opener=urllib.request.urlopen)
 
 
 @main.route('/api/google-place-reviews')
@@ -880,6 +709,8 @@ def api_destination_search():
     return jsonify({'error': 'Google Places is temporarily unavailable. Please try again.'}), 503
 
 def _nearby_api(dataset):
+    if not current_user.location_sharing_enabled:
+        return jsonify({'error': 'Enable location sharing in your profile settings to search nearby.'}), 403
     try:
         lat = float(request.args.get('lat', ''))
         lon = float(request.args.get('lng', ''))
@@ -954,7 +785,7 @@ def api_nearby_hospitality():
 def api_nearby_places():
     return _nearby_api('tourism')
 
-# ─── Nearby Places ────────────────────────────────────────────────────────────
+# â”€â”€â”€ Nearby Places â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/nearby-places')
 @login_required
@@ -965,32 +796,286 @@ def nearby_places():
         api_key=current_app.config.get('GOOGLE_MAPS_API_KEY', '')
     )
 
-# ─── Profile ──────────────────────────────────────────────────────────────────
+# â”€â”€â”€ Profile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @main.route('/profile', methods=['GET','POST'])
 @login_required
 def profile():
     if request.method == 'POST':
-        current_user.name = request.form.get('name', current_user.name)
-        current_user.phone = request.form.get('phone', current_user.phone)
-        new_pw = request.form.get('new_password', '')
-        if new_pw:
-            current_pw = request.form.get('current_password', '')
-            if not current_user.check_password(current_pw):
-                flash('Current password is incorrect.', 'danger')
-                return redirect(url_for('main.profile'))
-            if len(new_pw) < 10:
-                flash('New password must be at least 10 characters.', 'danger')
-                return redirect(url_for('main.profile'))
-            current_user.set_password(new_pw)
-        db.session.commit()
-        flash('Profile updated!', 'success')
-        return redirect(url_for('main.profile'))
+        return _update_personal_information('main.profile')
     return render_template('tourist/profile.html')
 
-# ═══════════════════════════════════════════════════════════════════════════════
+
+def _update_personal_information(success_endpoint):
+    name = (request.form.get('name') or '').strip()
+    try:
+        email = _validate_email(request.form.get('email'))
+        phone = _validate_phone(request.form.get('phone'))
+    except ValueError as exc:
+        flash(str(exc), 'danger')
+        return redirect(url_for(success_endpoint))
+    if not name or len(name) > 100:
+        flash('Enter your full name (up to 100 characters).', 'danger')
+        return redirect(url_for(success_endpoint))
+    if email != current_user.email:
+        if not current_user.check_password(request.form.get('current_password', '')):
+            flash('Verify your current password to change your email address.', 'danger')
+            return redirect(url_for(success_endpoint))
+        existing = User.query.filter_by(email=email).first()
+        if existing and existing.id != current_user.id:
+            flash('That email address is already associated with an account.', 'danger')
+            return redirect(url_for(success_endpoint))
+    current_user.name = name
+    current_user.email = email
+    current_user.phone = phone
+    try:
+        current_user.save()
+    except NotUniqueError:
+        flash('That email address is already associated with an account.', 'danger')
+        return redirect(url_for(success_endpoint))
+    flash('Personal information saved.', 'success')
+    return redirect(url_for(success_endpoint))
+
+
+@main.route('/profile/personal', methods=['GET', 'POST'])
+@login_required
+def profile_personal():
+    if request.method == 'POST':
+        return _update_personal_information('main.profile_personal')
+    return render_template('tourist/profile_personal.html')
+
+
+@main.route('/profile/photo', methods=['POST'])
+@login_required
+def profile_photo():
+    action = request.form.get('action')
+    old_photo = current_user.profile_pic
+    if action == 'remove':
+        current_user.profile_pic = 'default.png'
+        current_user.save()
+        _delete_upload(old_photo, required_prefix='profile_')
+        flash('Profile picture removed.', 'success')
+        return redirect(url_for('main.profile'))
+    if action != 'upload':
+        abort(400, description='Choose whether to upload or remove your profile picture.')
+    image = request.files.get('profile_photo')
+    if not image or not image.filename:
+        flash('Choose an image to upload.', 'danger')
+        return redirect(url_for('main.profile'))
+    filename = save_upload(image, 'profile', max_bytes=5 * 1024 * 1024)
+    if not filename:
+        flash('Use a valid PNG, JPEG or WebP image smaller than 5 MB.', 'danger')
+        return redirect(url_for('main.profile'))
+    current_user.profile_pic = filename
+    current_user.save()
+    if old_photo != filename:
+        _delete_upload(old_photo, required_prefix='profile_')
+    flash('Profile picture updated.', 'success')
+    return redirect(url_for('main.profile'))
+
+
+@main.route('/profile/security', methods=['GET'])
+@login_required
+def profile_security():
+    return render_template('tourist/profile_security.html')
+
+
+@main.route('/profile/password', methods=['POST'])
+@login_required
+def change_password():
+    current_password = request.form.get('current_password', '')
+    new_password = request.form.get('new_password', '')
+    confirmation = request.form.get('confirm_password', '')
+    if not current_user.check_password(current_password):
+        flash('Current password is incorrect.', 'danger')
+        return redirect(url_for('main.profile_security'))
+    strength_error = _password_strength_error(new_password)
+    if strength_error:
+        flash(strength_error, 'danger')
+        return redirect(url_for('main.profile_security'))
+    if new_password != confirmation:
+        flash('The new passwords do not match.', 'danger')
+        return redirect(url_for('main.profile_security'))
+    current_user.set_password(new_password)
+    current_user.save()
+    _logout_and_clear_session()
+    flash('Password changed. Please sign in again.', 'success')
+    return redirect(url_for('main.login'))
+
+
+@main.route('/profile/delete', methods=['POST'])
+@login_required
+def delete_account():
+    if not current_user.check_password(request.form.get('current_password', '')):
+        flash('Current password is incorrect. Your account was not deleted.', 'danger')
+        return redirect(url_for('main.profile_security'))
+    if request.form.get('confirm_delete', '').strip() != 'DELETE':
+        flash('Type DELETE to confirm account deletion.', 'danger')
+        return redirect(url_for('main.profile_security'))
+    user_id = current_user.id
+    profile_image = current_user.profile_pic
+    incident_images = [
+        incident.photo for incident in Incident.objects(user_id=user_id)
+        if incident.photo
+    ]
+    db.session.delete(current_user)
+    _logout_and_clear_session()
+    _delete_upload(profile_image, required_prefix='profile_')
+    for image in incident_images:
+        _delete_upload(image, required_prefix='incident_')
+    flash('Your account and account-linked data have been deleted.', 'success')
+    return redirect(url_for('main.login'))
+
+
+@main.route('/profile/notifications', methods=['GET', 'POST'])
+@login_required
+def profile_notifications():
+    if request.method == 'POST':
+        current_user.notification_preferences = {
+            category: category in request.form
+            for category in ('safety', 'sos', 'general')
+        }
+        current_user.save()
+        flash('Notification preferences saved.', 'success')
+        return redirect(url_for('main.profile_notifications'))
+    preferences = current_user.notification_preferences or {}
+    return render_template('tourist/profile_notifications.html',
+                           notification_preferences=preferences)
+
+
+@main.route('/profile/location', methods=['GET', 'POST'])
+@login_required
+def profile_location():
+    if request.method == 'POST':
+        enabled = request.form.get('location_sharing_enabled') == 'on'
+        current_user.location_sharing_enabled = enabled
+        if not enabled:
+            CurrentLocation.objects(user_id=current_user.id).delete()
+            LiveLocation.objects(user_id=current_user.id).delete()
+            current_user.last_lat = None
+            current_user.last_lng = None
+            current_user.last_location_at = None
+            current_user.zone_ids = []
+        current_user.save()
+        flash(
+            'Location sharing enabled.' if enabled else
+            'Location sharing disabled and stored location records cleared.',
+            'success',
+        )
+        return redirect(url_for('main.profile_location'))
+    return render_template('tourist/profile_location.html')
+
+
+@main.route('/profile/accessibility', methods=['GET', 'POST'])
+@login_required
+def profile_accessibility():
+    if request.method == 'POST':
+        text_size = request.form.get('text_size', 'normal')
+        if text_size not in ('normal', 'large'):
+            flash('Choose a supported text size.', 'danger')
+            return redirect(url_for('main.profile_accessibility'))
+        current_user.accessibility_preferences = {
+            'text_size': text_size,
+            'high_contrast': request.form.get('high_contrast') == 'on',
+        }
+        current_user.save()
+        flash('Accessibility preferences saved.', 'success')
+        return redirect(url_for('main.profile_accessibility'))
+    preferences = current_user.accessibility_preferences or {}
+    return render_template('tourist/profile_accessibility.html',
+                           accessibility_preferences=preferences)
+
+
+@main.route('/profile/support', methods=['GET', 'POST'])
+@login_required
+def profile_support():
+    categories = {
+        'technical_issue': 'Technical issue',
+        'question': 'Question',
+    }
+    if request.method == 'POST':
+        return _submit_support_request(
+            request.form.get('category', ''), categories, 'main.profile_support'
+        )
+    return render_template(
+        'tourist/profile_support.html',
+        support_email=current_app.config.get('SAFORA_SUPPORT_EMAIL', ''),
+        categories=categories,
+    )
+
+
+@main.route('/profile/feedback', methods=['GET', 'POST'])
+@login_required
+def profile_feedback():
+    if request.method == 'POST':
+        return _submit_support_request('feedback', {'feedback': 'Feedback'}, 'main.profile_feedback')
+    return render_template('tourist/profile_feedback.html')
+
+
+def _submit_support_request(category, categories, return_endpoint):
+    subject = (request.form.get('subject') or '').strip()
+    message = (request.form.get('message') or '').strip()
+    if category not in categories:
+        flash('Choose a supported request type.', 'danger')
+        return redirect(url_for(return_endpoint))
+    if not 3 <= len(subject) <= 120:
+        flash('Enter a subject of 3 to 120 characters.', 'danger')
+        return redirect(url_for(return_endpoint))
+    if not 10 <= len(message) <= 4000:
+        flash('Your message must be between 10 and 4000 characters.', 'danger')
+        return redirect(url_for(return_endpoint))
+    SupportRequest(
+        user_id=current_user.id,
+        category=category,
+        subject=subject,
+        message=message,
+    ).save()
+    flash('Your message was recorded. Support email delivery is not configured.', 'success')
+    return redirect(url_for(return_endpoint))
+
+
+@main.route('/profile/about')
+@login_required
+def profile_about():
+    return render_template(
+        'tourist/profile_about.html',
+        app_version=current_app.config.get('APP_VERSION', 'Unreleased'),
+        team_name=current_app.config.get('SAFORA_TEAM_NAME', ''),
+        support_email=current_app.config.get('SAFORA_SUPPORT_EMAIL', ''),
+    )
+
+
+LEGAL_DOCUMENTS = {
+    'privacy': 'Privacy Policy',
+    'terms': 'Terms & Conditions',
+    'safety': 'Safety Disclaimer',
+    'licenses': 'Open-source Licenses',
+}
+
+
+@main.route('/legal')
+@login_required
+def legal_index():
+    return render_template('tourist/legal_index.html', documents=LEGAL_DOCUMENTS)
+
+
+@main.route('/legal/<slug>')
+@login_required
+def legal_document(slug):
+    title = LEGAL_DOCUMENTS.get(slug)
+    if title is None:
+        abort(404)
+    return render_template(
+        'tourist/legal.html',
+        slug=slug,
+        title=title,
+        support_email=current_app.config.get('SAFORA_SUPPORT_EMAIL', ''),
+    )
+
+
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 # ADMIN ROUTES
-# ═══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 @main.route('/admin/dashboard')
 @login_required
@@ -1047,7 +1132,10 @@ def delete_tourist(uid):
 @admin_required
 def tourist_location(uid):
     u = User.query.get_or_404(uid)
-    loc = CurrentLocation.query.filter_by(user_id=uid).first()
+    loc = (
+        CurrentLocation.query.filter_by(user_id=uid).first()
+        if u.location_sharing_enabled else None
+    )
     return jsonify({
         'name': u.name, 'email': u.email,
         'lat': loc.latitude if loc else None,
@@ -1174,7 +1262,11 @@ def resolve_sos(sid):
     s.resolved_at = utcnow()
     s.resolved_by = current_user.id
     db.session.commit()
-    add_notification(s.user_id, '✅ SOS Resolved', 'Your SOS alert has been resolved by admin.', 'success')
+    add_notification(
+        s.user_id, 'SOS Resolved',
+        'Your SOS alert has been resolved by admin.', 'success',
+        category='sos', related_user_id=s.user_id,
+    )
     return jsonify({'status': 'ok'})
 
 # Admin: Danger Zones
@@ -1262,7 +1354,10 @@ def admin_live_map():
     tourists = User.query.filter_by(role='tourist').all()
     tourist_data = []
     for t in tourists:
-        loc = CurrentLocation.query.filter_by(user_id=t.id).first()
+        loc = (
+            CurrentLocation.query.filter_by(user_id=t.id).first()
+            if t.location_sharing_enabled else None
+        )
         tourist_data.append({
             'id': t.id, 'name': t.name, 'email': t.email,
             'lat': loc.latitude if loc else None,
@@ -1396,9 +1491,13 @@ def uploaded_file(filename):
         abort(404)
     if current_user.role != 'admin':
         incident = Incident.objects(photo=safe_name).first()
-        if incident is not None and incident.user_id != current_user.id:
-            abort(403)
-        if incident is None and TouristPlace.objects(image=safe_name).first() is None:
+        owns_profile_photo = User.objects(
+            id=current_user.id, profile_pic=safe_name
+        ).first() is not None
+        if incident is not None:
+            if incident.user_id != current_user.id:
+                abort(403)
+        elif not owns_profile_photo and TouristPlace.objects(image=safe_name).first() is None:
             abort(404)
     return send_from_directory(current_app.config['UPLOAD_FOLDER'], safe_name)
 

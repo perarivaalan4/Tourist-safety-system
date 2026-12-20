@@ -208,6 +208,7 @@ function initMap() {
 }
 
 function getDirections() {
+  if (document.body.dataset.locationSharing !== 'enabled') { showToast('Enable location sharing in Profile settings to use your current position.', 'warning'); return; }
   if (!navigator.geolocation) { showToast('Geolocation not supported', 'warning'); return; }
   navigator.geolocation.getCurrentPosition(pos => {
     const origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -235,6 +236,7 @@ function getDirections() {
 }
 
 function checkSafeRoute() {
+  if (document.body.dataset.locationSharing !== 'enabled') { showToast('Enable location sharing in Profile settings to check this route.', 'warning'); return; }
   if (!navigator.geolocation) { showToast('Geolocation not supported', 'warning'); return; }
   navigator.geolocation.getCurrentPosition(pos => {
     fetch('/safe-route', {

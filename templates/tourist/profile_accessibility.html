@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Accessibility Preferences{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-universal-access text-primary me-2"></i>Accessibility</h1><p class="page-subtitle">Adjust text size and contrast for this account.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<section class="account-panel">
+  <form method="post" action="{{ url_for('main.profile_accessibility') }}">
+    <div class="mb-4">
+      <label class="form-label" for="textSize">Text size</label>
+      <select class="form-select" id="textSize" name="text_size">
+        <option value="normal" {% if accessibility_preferences.get('text_size', 'normal') == 'normal' %}selected{% endif %}>Standard</option>
+        <option value="large" {% if accessibility_preferences.get('text_size') == 'large' %}selected{% endif %}>Larger text</option>
+      </select>
+    </div>
+    <div class="form-check form-switch mb-4">
+      <input class="form-check-input" type="checkbox" role="switch" id="highContrast" name="high_contrast" {% if accessibility_preferences.get('high_contrast', false) %}checked{% endif %}>
+      <label class="form-check-label" for="highContrast">Increase text and border contrast</label>
+    </div>
+    <div class="alert alert-secondary">The application interface is currently available in English. Additional languages are not configured.</div>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Save accessibility preferences</button>
+  </form>
+</section>
+{% endblock %}

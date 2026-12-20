@@ -20,7 +20,7 @@
       <div class="nav-links">
         <a href="#journey">How it works</a>
         <a href="#features">Features</a>
-        <a href="{{ url_for('main.login') }}" class="auth-link">Log in</a>
+        <a href="{{ url_for('main.login') }}" class="auth-link">Login</a>
         <a href="{{ url_for('main.register') }}" class="nav-cta">Create account</a>
       </div>
     </div>
@@ -31,10 +31,10 @@
       <div>
         <span class="eyebrow"><i class="bi bi-shield-check"></i> Google-Powered Tourist Safety</span>
         <h1>Explore freely. Stay connected when it matters.</h1>
-        <p class="lead">SAFORA pairs live Google Maps and Google Places discovery with instant SOS alerts, danger-zone monitoring, and authority response dashboards — built for safer travel across India.</p>
+        <p class="lead">SAFORA pairs live Google Maps and Google Places discovery with instant SOS alerts and danger-zone monitoring — built for safer travel across India.</p>
         <div class="hero-actions">
           <a href="{{ url_for('main.register') }}" class="btn btn-primary btn-lg">Get started <i class="bi bi-arrow-right"></i></a>
-          <a href="{{ url_for('main.login') }}" class="btn btn-outline btn-lg">Authority & tourist login</a>
+          <a href="{{ url_for('main.login') }}" class="btn btn-outline btn-lg">Login</a>
         </div>
         <p class="hint" style="margin-top:18px;"><i class="bi bi-lock-fill"></i> Permission-based location sharing. Your coordinates are only sent when you allow it.</p>
       </div>
@@ -95,7 +95,7 @@
         <div class="step">
           <span class="step-num">05</span>
           <h4>Trigger SOS anytime</h4>
-          <p>Send an emergency alert with live coordinates straight to the admin console.</p>
+          <p>Send an emergency alert with your live coordinates when location sharing is enabled.</p>
         </div>
       </div>
     </div>
@@ -131,23 +131,7 @@
           <h4>Incident reporting</h4>
           <p>Submit categorized incident reports with optional photo evidence and GPS location.</p>
         </div>
-        <div class="feature-card">
-          <div class="feature-icon"><i class="bi bi-shield-lock"></i></div>
-          <h4>Authority dashboard</h4>
-          <p>Track active SOS alerts, manage danger zones, review incidents, and export PDF/CSV reports.</p>
-        </div>
       </div>
-    </div>
-  </section>
-
-  <section class="section-tight">
-    <div class="container" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:24px;">
-      <div>
-        <span class="eyebrow">For officials</span>
-        <h2 style="max-width:520px;margin-bottom:8px;">Coordinate tourist safety from one console</h2>
-        <p class="lead" style="margin-bottom:0;">Monitor submitted locations, resolve SOS alerts, update danger zones, and export reports.</p>
-      </div>
-      <a href="{{ url_for('main.login') }}" class="btn btn-ink btn-lg">Open dashboard <i class="bi bi-arrow-right"></i></a>
     </div>
   </section>
 
@@ -156,7 +140,7 @@
       <span>© 2026 SAFORA — Smart Tourist Safety System.</span>
       <span>
         <a href="{{ url_for('main.register') }}">Register</a> ·
-        <a href="{{ url_for('main.login') }}">Log in</a>
+        <a href="{{ url_for('main.login') }}">Login</a>
       </span>
     </div>
   </footer>

@@ -109,7 +109,7 @@ function viewLocation(uid) {
     .then(d => {
       body.replaceChildren();
       const wrapper = document.createElement('div'); wrapper.className = 'text-start';
-      const identity = document.createElement('div'); identity.className = 'mb-3 p-3 rounded-3'; identity.style.background = '#f0f7ff';
+      const identity = document.createElement('div'); identity.className = 'mb-3 p-3 rounded-3 surface-inset';
       const name = document.createElement('div'); name.className = 'fw-bold mb-1'; name.textContent = d.name || 'Tourist';
       const email = document.createElement('div'); email.className = 'text-muted small'; email.textContent = d.email || '';
       identity.append(name, email); wrapper.appendChild(identity);

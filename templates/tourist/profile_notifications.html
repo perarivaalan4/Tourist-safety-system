@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Notification Preferences{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-bell text-primary me-2"></i>Notification Preferences</h1><p class="page-subtitle">Choose which in-app notifications SAFORA creates for your account.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<section class="account-panel">
+  <p class="account-help">These settings control in-app alerts only. SAFORA does not currently send email, SMS or push notifications. Disabling a category prevents new notifications in that category; it does not delete existing notification history.</p>
+  <form method="post" action="{{ url_for('main.profile_notifications') }}">
+    {% for key, title, description, icon in [
+      ('safety','Safety alerts','Danger-zone warnings and location safety notices.','bi-shield-exclamation'),
+      ('sos','SOS updates','SOS alerts and resolution updates.','bi-alarm'),
+      ('general','General updates','Incident status changes and other application updates.','bi-info-circle')
+    ] %}
+    <div class="form-check form-switch border-bottom border-secondary-subtle py-3">
+      <input class="form-check-input" type="checkbox" role="switch" id="notify-{{ key }}" name="{{ key }}" {% if notification_preferences.get(key, true) %}checked{% endif %}>
+      <label class="form-check-label d-flex gap-3" for="notify-{{ key }}">
+        <i class="bi {{ icon }} fs-5 text-primary"></i><span><strong class="d-block">{{ title }}</strong><span class="small text-muted">{{ description }}</span></span>
+      </label>
+    </div>
+    {% endfor %}
+    <button class="btn btn-primary mt-4" type="submit"><i class="bi bi-check2 me-1"></i>Save preferences</button>
+  </form>
+</section>
+{% endblock %}

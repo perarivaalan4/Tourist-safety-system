@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Privacy & Security{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-shield-lock text-primary me-2"></i>Privacy & Security</h1><p class="page-subtitle">Change your password or remove your SAFORA account.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<div class="row g-3">
+  <div class="col-12 col-xl-7">
+    <section class="account-panel h-100">
+      <h2 class="account-section-title mb-3">Change password</h2>
+      <form method="post" action="{{ url_for('main.change_password') }}">
+        <div class="mb-3"><label class="form-label" for="currentPassword">Current password</label><input class="form-control" id="currentPassword" type="password" name="current_password" autocomplete="current-password" required></div>
+        <div class="mb-3"><label class="form-label" for="newPassword">New password</label><input class="form-control" id="newPassword" type="password" name="new_password" minlength="12" autocomplete="new-password" required><div class="form-text">At least 12 characters, including a letter and a number.</div><div class="progress mt-2" style="height:5px"><div id="passwordStrength" class="progress-bar" style="width:0"></div></div><div id="passwordHint" class="small text-muted mt-1" aria-live="polite"></div></div>
+        <div class="mb-4"><label class="form-label" for="confirmPassword">Confirm new password</label><input class="form-control" id="confirmPassword" type="password" name="confirm_password" minlength="12" autocomplete="new-password" required></div>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-key me-1"></i>Update password</button>
+      </form>
+      <p class="account-help mt-3 mb-0">Your password is stored as a Werkzeug password hash. Changing it signs out this browser; this app does not provide a session-management page or centralized revocation for other browsers.</p>
+    </section>
+  </div>
+  <div class="col-12 col-xl-5">
+    <section class="account-panel h-100">
+      <h2 class="account-section-title mb-2">Privacy controls</h2>
+      <p class="account-help">Manage in-app notifications and location sharing from their dedicated settings.</p>
+      <div class="d-grid gap-2">
+        <a href="{{ url_for('main.profile_notifications') }}" class="btn btn-outline-primary text-start"><i class="bi bi-bell me-2"></i>Notification preferences</a>
+        <a href="{{ url_for('main.profile_location') }}" class="btn btn-outline-primary text-start"><i class="bi bi-geo-alt me-2"></i>Location permissions</a>
+        <a href="{{ url_for('main.legal_document', slug='privacy') }}" class="btn btn-outline-secondary text-start"><i class="bi bi-file-earmark-text me-2"></i>Read the Privacy Policy</a>
+      </div>
+    </section>
+  </div>
+</div>
+<section class="account-panel account-danger mt-3">
+  <h2 class="account-section-title text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Delete account</h2>
+  <p class="account-help">This permanently deletes your account, profile picture, emergency contacts, saved places, travel history, notifications, location records, SOS/incident records and submitted support messages associated with this account. User-owned incident photo files are also removed. This cannot be undone.</p>
+  <form method="post" action="{{ url_for('main.delete_account') }}" id="deleteAccountForm" class="row g-3 align-items-end">
+    <div class="col-12 col-md-5"><label class="form-label" for="deletePassword">Current password</label><input class="form-control" id="deletePassword" type="password" name="current_password" autocomplete="current-password" required></div>
+    <div class="col-12 col-md-4"><label class="form-label" for="deleteConfirmation">Type DELETE to confirm</label><input class="form-control" id="deleteConfirmation" name="confirm_delete" autocomplete="off" required></div>
+    <div class="col-12 col-md-3"><button class="btn btn-danger w-100" type="submit"><i class="bi bi-trash me-1"></i>Delete account</button></div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const password = document.getElementById('newPassword');
+  if (!password) return;
+  const bar = document.getElementById('passwordStrength');
+  const hint = document.getElementById('passwordHint');
+  password.addEventListener('input', () => {
+    const value = password.value;
+    const validLength = value.length >= 12;
+    const hasLetter = /[A-Za-z]/.test(value);
+    const hasNumber = /\d/.test(value);
+    const score = Number(validLength) + Number(hasLetter) + Number(hasNumber);
+    bar.style.width = `${score * 33.33}%`;
+    bar.className = `progress-bar ${score < 2 ? 'bg-danger' : score < 3 ? 'bg-warning' : 'bg-success'}`;
+    hint.textContent = score === 3 ? 'Meets the minimum strength requirements.' : 'Add length, letters and numbers.';
+  });
+  document.getElementById('deleteAccountForm').addEventListener('submit', event => {
+    if (!window.confirm('Delete your SAFORA account and all account-linked data? This cannot be undone.')) event.preventDefault();
+  });
+})();
+</script>
+{% endblock %}

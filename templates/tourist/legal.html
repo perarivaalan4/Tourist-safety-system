@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-journal-text text-primary me-2"></i>{{ title }}</h1><p class="page-subtitle">SAFORA — Smart Tourist Safety Monitoring System</p></div>
+  <a href="{{ url_for('main.legal_index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Legal & Information</a>
+</div>
+<article class="account-panel account-legal">
+  {% if slug == 'privacy' %}
+  <p class="legal-updated">This notice reflects the current repository implementation. It is not a substitute for the deployer's legal review. Review it before collecting real user data.</p>
+  <h2>1. Information in the application</h2>
+  <p>SAFORA stores account name, email address, optional phone number, account role, creation/last-seen timestamps, profile-picture filename and a Werkzeug password hash. The application does not store a user's plaintext password and the repository does not implement email verification or multi-factor authentication.</p>
+  <p>Depending on features used, the database may also contain emergency contact names, phone numbers, relationships and optional email addresses; incident descriptions, optional coordinates and uploaded incident photos; SOS alert message, optional coordinates, status and timestamps; reviews, favourites, travel history, notifications and feedback/support messages.</p>
+  <h2>2. Location information</h2>
+  <p>When location sharing is enabled and browser/device permission is granted, SAFORA can request coordinates for dashboard safety checks, nearby discovery and periodic danger-zone monitoring. Periodic monitoring stores a latest location record for the account and may create an in-app danger-zone notification. Nearby searches send the coordinates from the browser to SAFORA so it can request Google Places results. Browser/device permission is controlled by the user and cannot be granted or overridden by SAFORA.</p>
+  <p>Turning off location sharing prevents the app's automatic location features and clears the account's current and historical live-location records. It does not erase coordinates already attached to submitted SOS alerts or incident reports. A user-triggered SOS can still be submitted without coordinates. If location sharing is on, explicit SOS workflows may include coordinates provided by the browser.</p>
+  <h2>3. How information is used</h2>
+  <ul>
+    <li>To authenticate accounts, show profile details and manage account settings.</li>
+    <li>To return nearby place results and perform advisory danger-zone checks when location features are enabled.</li>
+    <li>To record SOS alerts and incidents and display them in the SAFORA administrator console.</li>
+    <li>To store emergency contacts, user preferences and feedback/support submissions.</li>
+  </ul>
+  <p>SOS records are stored and shown to application administrators. SAFORA does not dispatch police, ambulance, rescue teams, SMS or telephone calls, and cannot guarantee that an administrator or emergency authority receives or responds to an alert.</p>
+  <h2>4. Storage, security and retention</h2>
+  <p>Account records use MongoDB configured by the operator. Uploaded profile pictures and incident photos are stored in the application's uploads directory. Flask session data is carried in the configured session cookie; the app marks session cookies HttpOnly and SameSite=Lax, and Secure can be enabled by the operator for HTTPS. The application uses Werkzeug password hashing and checks upload extensions and image signatures. These measures do not guarantee security; deployment configuration, access control, backups, infrastructure and HTTPS are the operator's responsibility.</p>
+  <p>SAFORA does not define an automatic retention period for account, SOS, incident, contact, support or notification records. The current location is updated as new monitoring data arrives. Turning off location sharing clears stored location records. Deleting an account removes its associated application records and its profile/incident image files. Backups or exports maintained outside the application are not controlled by the account-deletion action.</p>
+  <h2>5. Sharing and third-party services</h2>
+  <p>Administrators with access to the SAFORA deployment can view tourist account information, submitted incidents and SOS alerts, and (while enabled and available) current locations. Emergency contacts are scoped to the owning account and are not displayed to other tourists.</p>
+  <p>Google Maps Platform and Google Places are used for maps and place search, including requests containing search text or nearby coordinates, and for place photos/reviews. Google Fonts and cdnjs-hosted Bootstrap assets are loaded by the browser. These providers process requests under their own terms and privacy notices. SAFORA does not configure an advertising or analytics service. The repository includes an OpenStreetMap Overpass client module, but current application routes do not call it.</p>
+  <h2>6. Browser storage</h2>
+  <p>The Explore Places feature stores up to eight recently viewed destination names, addresses, coordinates and photo references in browser local storage. Nearby-place results may be cached in browser session storage. This data is stored in the browser, not in the SAFORA account database; clear Recently Viewed in Explore Places or clear the browser's site data to remove it.</p>
+  <h2>7. Your choices and rights</h2>
+  <p>You can view and update your name, email and phone; change your profile picture; manage in-app notification and accessibility preferences; disable location sharing; manage your own emergency contacts; and delete your account from Profile settings. Email changes require the current password. The app does not currently provide a self-service data export or an email-based support/erasure channel.</p>
+  <h2>8. Contact and operator details</h2>
+  {% if support_email %}
+  <p>Configured SAFORA support contact: <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</p>
+  {% else %}
+  <p>No SAFORA support email or legal contact is configured in this repository. The deployer must provide and publish verified contact details before production use. The in-app feedback form stores messages in MongoDB but does not email them or provide an administrator inbox.</p>
+  {% endif %}
+
+  {% elif slug == 'terms' %}
+  <p class="legal-updated">These project terms describe intended use of the current application. They should be reviewed by the deploying organization and are not legal advice.</p>
+  <h2>1. Acceptable use</h2>
+  <p>Use SAFORA lawfully and only for its intended travel-safety and information features. Do not attempt to access another user's account or contacts, interfere with service operation, upload harmful files, submit false emergency reports or use the system to harass, threaten or deceive others.</p>
+  <h2>2. Accounts and responsibilities</h2>
+  <p>Provide accurate account details, protect your login credentials and promptly update information that changes. You are responsible for activity performed through your account. Administrators may disable accounts under the application's administration features.</p>
+  <h2>3. Location and safety features</h2>
+  <p>Location depends on device capability, network availability, browser permission and the location-sharing setting. Nearby listings, risk scores, routes, maps and danger-zone information may be incomplete, delayed or unavailable. They are informational and not a guarantee of current conditions or safety.</p>
+  <h2>4. SOS and emergency use</h2>
+  <p>SOS use creates a record for the SAFORA administrator console; it does not automatically contact emergency services and does not guarantee delivery, acknowledgement, rescue or response. Do not misuse SOS, and do not rely on SAFORA instead of contacting appropriate local emergency authorities directly.</p>
+  <h2>5. Third-party services</h2>
+  <p>Maps, place search, photos, reviews, fonts and other externally loaded resources depend on third-party providers. Their availability, accuracy and terms are outside SAFORA's control. Use of those services is subject to their own terms.</p>
+  <h2>6. Service limitations and changes</h2>
+  <p>SAFORA is provided as an informational application. To the extent permitted by applicable law, the project and deployer do not warrant uninterrupted availability or that information is complete, current or suitable for a particular decision. Nothing in these terms excludes rights that cannot lawfully be excluded. Features and terms may change; the operator should publish updated terms when changes are made.</p>
+
+  {% elif slug == 'safety' %}
+  <div class="alert alert-warning"><i class="bi bi-exclamation-triangle-fill me-2"></i>SAFORA is a supporting tourist-safety application only. It is not an emergency service and is not a substitute for police, ambulance, fire/rescue, official authorities, local guidance or professional assistance.</div>
+  <h2>SAFORA cannot guarantee safety or response</h2>
+  <p>SOS alerts are recorded in the SAFORA database and shown in the administrator console. There is no integrated emergency dispatch, guaranteed notification delivery, acknowledgement workflow, SMS/telephony service or promise that an administrator will see an alert immediately. An SOS does not guarantee rescue or emergency response.</p>
+  <h2>Use official help directly</h2>
+  <p>If there is immediate danger or a medical emergency, contact the appropriate local emergency service directly using a verified local number. Keep your device charged, follow directions from local authorities and use your own judgement.</p>
+  <h2>Location and information may be unavailable</h2>
+  <p>GPS, internet access, browser permission, maps, third-party place data and danger-zone information can be inaccurate, delayed or unavailable. A displayed safety score or absence of a warning does not mean an area or route is safe.</p>
+
+  {% elif slug == 'licenses' %}
+  <p class="legal-updated">The following are direct Python dependencies pinned in <code>requirements.txt</code> and browser assets directly included by the templates. Transitive packages are governed by their own distributions. Consult the linked upstream license files for full terms.</p>
+  <h2>Python dependencies</h2>
+  <ul>
+    <li><a href="https://github.com/pallets/flask/blob/3.0.3/LICENSE.txt" target="_blank" rel="noopener">Flask 3.0.3</a> — BSD license.</li>
+    <li><a href="https://github.com/MongoEngine/mongoengine/blob/v0.29.1/LICENSE" target="_blank" rel="noopener">MongoEngine 0.29.1</a> — MIT License.</li>
+    <li><a href="https://github.com/mongodb/mongo-python-driver/blob/4.13.2/LICENSE" target="_blank" rel="noopener">PyMongo 4.13.2</a> — Apache License 2.0.</li>
+    <li><a href="https://github.com/maxcountryman/flask-login/blob/0.6.3/LICENSE" target="_blank" rel="noopener">Flask-Login 0.6.3</a> — MIT License.</li>
+    <li><a href="https://github.com/pallets/werkzeug/blob/3.0.3/LICENSE.txt" target="_blank" rel="noopener">Werkzeug 3.0.3</a> — BSD license.</li>
+    <li><a href="https://pypi.org/project/reportlab/4.2.2/" target="_blank" rel="noopener">ReportLab 4.2.2</a> — BSD license; see the distribution's license metadata.</li>
+    <li><a href="https://github.com/theskumar/python-dotenv/blob/v1.0.1/LICENSE" target="_blank" rel="noopener">python-dotenv 1.0.1</a> — BSD-3-Clause.</li>
+    <li><a href="https://github.com/Pylons/waitress" target="_blank" rel="noopener">Waitress 3.0.2</a> — Zope Public License (ZPL); see the distribution's license file.</li>
+  </ul>
+  <h2>Browser assets</h2>
+  <ul>
+    <li><a href="https://github.com/twbs/bootstrap/blob/v5.3.2/LICENSE" target="_blank" rel="noopener">Bootstrap 5.3.2</a> — MIT License (cdnjs).</li>
+    <li><a href="https://github.com/twbs/icons/blob/v1.11.3/LICENSE" target="_blank" rel="noopener">Bootstrap Icons 1.11.3</a> — MIT License (cdnjs).</li>
+    <li><a href="https://github.com/google/fonts/blob/main/ofl/inter/OFL.txt" target="_blank" rel="noopener">Inter font</a> — SIL Open Font License 1.1 (Google Fonts).</li>
+  </ul>
+  <h2>Third-party services</h2>
+  <p>Google Maps Platform and Google Places are proprietary services, not open-source dependencies. Their use is subject to Google's applicable terms and policies.</p>
+  {% endif %}
+</article>
+{% endblock %}

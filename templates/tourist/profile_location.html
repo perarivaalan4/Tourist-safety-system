@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Location Permissions{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-geo-alt text-primary me-2"></i>Location Permissions</h1><p class="page-subtitle">Choose whether SAFORA may use location for safety monitoring and nearby discovery.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<section class="account-panel">
+  <div class="d-flex gap-3 align-items-start mb-3">
+    <span class="account-setting-icon flex-shrink-0"><i class="bi bi-shield-check"></i></span>
+    <div><h2 class="account-section-title">How location is used</h2><p class="account-help mb-0">When enabled, SAFORA can request browser location for dashboard safety checks, nearby searches and ongoing danger-zone monitoring. Coordinates used for nearby searches are sent to SAFORA and Google Places; monitoring coordinates are stored in the account's current-location record.</p></div>
+  </div>
+  <div class="alert alert-info"><i class="bi bi-info-circle me-2"></i>This setting does not grant or override your browser/device permission. You can also deny or revoke location access in your browser or device settings.</div>
+  <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-2"></i>If disabled, SAFORA clears its current and historical live-location records and disables automatic location-based dashboard, nearby and safety features. Coordinates already attached to SOS alerts or incident reports are not removed. SOS can still be submitted without coordinates; browser/device permissions remain under your control.</div>
+  <form method="post" action="{{ url_for('main.profile_location') }}">
+    <div class="form-check form-switch mb-4">
+      <input class="form-check-input" type="checkbox" role="switch" id="locationSharing" name="location_sharing_enabled" {% if current_user.location_sharing_enabled %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="locationSharing">Enable automatic location-based safety and nearby features</label>
+    </div>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check2 me-1"></i>Save location preference</button>
+  </form>
+</section>
+{% endblock %}

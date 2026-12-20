@@ -1,7 +1,8 @@
-from flask import Flask
+from flask import Flask, Response
 from flask_login import LoginManager
 import os
 from dotenv import load_dotenv
+from pymongo.errors import ConnectionFailure
 
 # Load local secrets before importing Config, which reads environment variables.
 load_dotenv()
@@ -17,6 +18,18 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
     is_production = os.environ.get("APP_ENV", os.environ.get("FLASK_ENV", "development")).lower() == "production"
+    logging.basicConfig(
+        level=logging.INFO if is_production else logging.DEBUG,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    for logger_name in (
+        "pymongo",
+        "pymongo.topology",
+        "pymongo.serverSelection",
+        "pymongo.connection",
+    ):
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
+
     if not app.config.get("SECRET_KEY"):
         if is_production:
             raise RuntimeError("SECRET_KEY must be set in production.")
@@ -56,6 +69,31 @@ def create_app():
     # Session-bound CSRF protection for every state-changing browser request.
     from flask import session, request, abort, jsonify
     import hmac
+
+    @app.errorhandler(ConnectionFailure)
+    def handle_mongodb_connection_failure(error):
+        app.logger.warning(
+            "MongoDB request failed (%s). Check Atlas cluster status, Network Access, and database-user configuration.",
+            type(error).__name__,
+        )
+        message = (
+            "SAFORA cannot reach its database right now. Check MongoDB Atlas "
+            "cluster status, Network Access, and database-user configuration, "
+            "then retry."
+        )
+        if request.is_json or request.path.startswith("/api/"):
+            return jsonify({"error": message}), 503
+        return Response(
+            "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">"
+            "<title>Database temporarily unavailable</title>"
+            "<main style=\"font:16px system-ui;max-width:42rem;margin:10vh auto;padding:2rem\">"
+            "<h1>Database temporarily unavailable</h1>"
+            "<p>SAFORA cannot reach MongoDB Atlas right now. Check the cluster, "
+            "Network Access allowlist, and database-user configuration, then retry.</p>"
+            "</main></html>",
+            status=503,
+            mimetype="text/html",
+        )
 
     @app.before_request
     def protect_state_changes():
@@ -114,16 +152,24 @@ def create_app():
             return _handler
         app.errorhandler(_code)(_make_handler(_code, _title, _msg))
 
-    logging.basicConfig(
-        level=logging.INFO if is_production else logging.DEBUG,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-
     with app.app_context():
-        db.create_all()
+        try:
+            db.create_all()
+        except ConnectionFailure as exc:
+            app.logger.warning(
+                "MongoDB was unavailable during index initialization (%s). "
+                "The app will start; MongoClient will keep monitoring and retrying.",
+                type(exc).__name__,
+            )
         # Demo accounts/data are opt-in and must never be seeded automatically in production.
         if os.environ.get("SEED_DEMO_DATA", "0") == "1" and not is_production:
-            seed_data()
+            try:
+                seed_data()
+            except ConnectionFailure as exc:
+                app.logger.warning(
+                    "Optional demo seeding skipped because MongoDB is unavailable (%s).",
+                    type(exc).__name__,
+                )
 
     return app
 
