@@ -40,8 +40,8 @@ class QueryProxy:
             self.queryset.filter(__raw__={"$or": conditions}),
         )
 
-    def order_by(self, field):
-        return QueryProxy(self.model, self.queryset.order_by(field))
+    def order_by(self, *fields):
+        return QueryProxy(self.model, self.queryset.order_by(*fields))
 
     def limit(self, count):
         return QueryProxy(self.model, self.queryset.limit(count))
