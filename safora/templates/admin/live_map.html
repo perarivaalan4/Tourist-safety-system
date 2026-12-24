@@ -69,7 +69,7 @@
 const touristData = {{ tourist_data | tojson }};
 const zones = [
   {% for z in zones %}
-  {name:"{{ z.name|replace('"','\\\"') }}", lat:{{ z.latitude }}, lng:{{ z.longitude }}, radius:{{ z.radius }}, risk:"{{ z.risk_level }}"},
+  {lat:{{ z.latitude }}, lng:{{ z.longitude }}, radius:{{ z.radius }}, risk:"{{ z.risk_level|e }}"},
   {% endfor %}
 ];
 
@@ -97,13 +97,30 @@ function initMap() {
       position: pos, map, title: t.name,
       icon: { url: 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png' }
     });
-    const iw = new google.maps.InfoWindow({
-      content: `<div style="min-width:160px;">
-        <strong>${t.name}</strong><br>
-        <span style="font-size:11px;color:#93a1ae;">${t.email}</span><br>
-        <span style="font-size:11px;color:#62d98b;"><i>Last seen: ${t.updated}</i></span>
-      </div>`
-    });
+    const content = document.createElement('div');
+    content.style.minWidth = '160px';
+
+    const name = document.createElement('strong');
+    name.textContent = t.name;
+    content.appendChild(name);
+    content.appendChild(document.createElement('br'));
+
+    const email = document.createElement('span');
+    email.style.fontSize = '11px';
+    email.style.color = '#93a1ae';
+    email.textContent = t.email;
+    content.appendChild(email);
+    content.appendChild(document.createElement('br'));
+
+    const updated = document.createElement('span');
+    updated.style.fontSize = '11px';
+    updated.style.color = '#62d98b';
+    const updatedText = document.createElement('i');
+    updatedText.textContent = `Last seen: ${t.updated}`;
+    updated.appendChild(updatedText);
+    content.appendChild(updated);
+
+    const iw = new google.maps.InfoWindow({content});
     marker.addListener('click', () => iw.open(map, marker));
     bounds.extend(pos);
   });

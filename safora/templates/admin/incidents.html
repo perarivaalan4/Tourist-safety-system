@@ -59,7 +59,10 @@
             <td><span class="badge status-{{ inc.status }}">{{ inc.status|capitalize }}</span></td>
             <td class="small text-muted">{{ inc.created_at.strftime('%d %b %Y') }}</td>
             <td>
-              <button class="btn btn-primary btn-sm" onclick="openUpdateModal({{ inc.id }},'{{ inc.status }}','{{ inc.admin_note or '' }}')"
+              <button class="btn btn-primary btn-sm update-incident-btn"
+                      data-incident-id="{{ inc.id }}"
+                      data-status="{{ inc.status }}"
+                      data-note="{{ inc.admin_note or '' }}"
                       data-bs-toggle="modal" data-bs-target="#updateModal">
                 <i class="bi bi-pencil"></i>
               </button>
@@ -117,5 +120,15 @@ function openUpdateModal(id, status, note) {
   document.getElementById('modalStatus').value = status;
   document.getElementById('modalNote').value = note;
 }
+
+document.querySelectorAll('.update-incident-btn').forEach(button => {
+  button.addEventListener('click', () => {
+    openUpdateModal(
+      button.dataset.incidentId,
+      button.dataset.status,
+      button.dataset.note || ''
+    );
+  });
+});
 </script>
 {% endblock %}

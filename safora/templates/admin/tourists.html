@@ -57,7 +57,7 @@
                 </button>
                 <form method="POST" action="{{ url_for('main.delete_tourist', uid=t.id) }}" class="d-inline">
                   <button type="submit" class="btn btn-outline-danger btn-sm"
-                          onclick="return confirm('Delete tourist {{ t.name }}? This cannot be undone.')"
+                          onclick="return confirm('Delete this tourist? This cannot be undone.')"
                           title="Delete">
                     <i class="bi bi-trash"></i>
                   </button>

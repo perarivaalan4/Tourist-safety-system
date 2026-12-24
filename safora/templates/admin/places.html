@@ -57,7 +57,7 @@
                 </a>
                 <form method="POST" action="{{ url_for('main.admin_delete_place', pid=p.id) }}" class="d-inline">
                   <button type="submit" class="btn btn-outline-danger btn-sm"
-                          onclick="return confirm('Delete {{ p.name }}?')">
+                          onclick="return confirm('Delete this place?')">
                     <i class="bi bi-trash"></i>
                   </button>
                 </form>
