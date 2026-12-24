@@ -4,12 +4,14 @@ Flask + MongoDB application for tourist safety, nearby essential services, SOS a
 
 ## Project organization
 
-- `app.py` creates the Flask application and registers application-wide configuration, security handlers and CLI commands.
-- `routes.py` contains the existing Flask endpoints and preserves all public URL and endpoint names.
-- `models.py` defines the MongoEngine documents and MongoDB collection mappings.
-- `services/` contains external integrations and reusable provider clients.
-- `utils/` contains shared validation, location and upload helpers.
-- `templates/`, `static/`, `tests/` and `uploads/` contain the frontend, regression tests and runtime uploaded files.
+- `app.py` is the development entry point; `wsgi.py` exposes the production WSGI app.
+- `safora/` contains the application factory, configuration, MongoEngine documents, and runtime code.
+- `safora/routes/` groups the same `main` blueprint handlers by authentication, tourist features, account settings, administration, and APIs. Existing URLs and `main.*` endpoint names are preserved.
+- `safora/services/` contains external provider integrations; `safora/utils/` contains shared validation and upload helpers.
+- `safora/templates/` and `safora/static/` retain the original pages, styles, scripts, and images.
+- `tests/` contains the regression suite; `uploads/` is the runtime upload directory.
+
+The original application remains outside this directory and is not modified. The new copy uses the same templates and static assets, MongoDB collections and document fields, API integrations, and route behavior; changes are limited to packaging and route organization.
 
 ## Requirements
 - Python 3.10+ (3.11/3.12 recommended)
@@ -23,9 +25,11 @@ Set `GOOGLE_PLACES_API_KEY` and, optionally, `GOOGLE_PLACES_API_KEY_FALLBACK` in
 1. Create and activate a virtual environment.
 2. Install dependencies: `pip install -r requirements.txt`.
 3. Copy `.env.example` to `.env` and configure `SECRET_KEY`, `MONGODB_URI`, `MONGODB_DB`, and API keys.
-4. Run `python app.py` (local development server; binds to 127.0.0.1).
+4. From this directory, run `python app.py` (local development server; binds to 127.0.0.1).
 5. Create the first admin account: `flask --app app create-admin`.
 6. Register tourist accounts through the application.
+
+Run the regression suite with `python -m unittest discover -s tests -v`.
 
 No default administrator or tourist credentials are created. Do not reintroduce predictable demo credentials. `SEED_DEMO_DATA=1` may add sample places and danger zones in development only; it does not create user accounts.
 
