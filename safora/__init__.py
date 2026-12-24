@@ -345,7 +345,7 @@ def register_cli(app):
         password = click.prompt(
             "Password (minimum 12 characters)",
             hide_input=True,
-            confirmation_prompt=True,
+            confirmation_prompt=fit True,
         )
         if len(password) < 12:
             raise click.ClickException("Password must contain at least 12 characters.")
