@@ -1,0 +1,515 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<style>
+.dash-wrap { display: flex; flex-direction: column; gap: 22px; }
+.dash-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 26px 28px;
+  border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(circle at 88% 18%, rgba(40,121,232,.22), transparent 42%),
+    radial-gradient(circle at 12% 95%, rgba(98,217,139,.10), transparent 40%),
+    var(--bg-panel);
+}
+.dash-hero h1 { font-size: clamp(1.45rem, 2.5vw, 1.9rem); font-weight: 750; letter-spacing: -.02em; margin: 0 0 4px; }
+.dash-hero p { margin: 0; color: var(--text-muted); font-size: .94rem; }
+.dash-kpi {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  transition: border-color .16s ease, transform .16s ease;
+}
+.dash-kpi:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.dash-kpi-icon {
+  width: 44px; height: 44px; border-radius: 12px;
+  display: grid; place-items: center; font-size: 1.2rem; flex-shrink: 0;
+}
+.dash-kpi-icon.blue { background: rgba(40,121,232,.16); color: #7ab8ff; }
+.dash-kpi-icon.rose { background: rgba(244,63,94,.16); color: #fb7185; }
+.dash-kpi-icon.amber { background: rgba(251,191,36,.14); color: #fcd34d; }
+.dash-kpi-icon.green { background: rgba(98,217,139,.14); color: #62d98b; }
+.dash-kpi-label { font-size: .78rem; color: var(--text-muted); font-weight: 500; }
+.dash-kpi-value { font-size: 1.55rem; font-weight: 750; line-height: 1.15; color: var(--text-primary); }
+
+.dash-status-bar {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+  align-items: center;
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+.dash-loc-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); flex-shrink: 0;
+  box-shadow: 0 0 0 4px rgba(40,121,232,.2);
+}
+.dash-loc-dot.active { background: #62d98b; box-shadow: 0 0 0 4px rgba(98,217,139,.2); }
+.dash-loc-dot.denied { background: #fbbf24; box-shadow: 0 0 0 4px rgba(251,191,36,.2); }
+
+.dash-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.dash-chip {
+  display: flex; align-items: center; gap: 13px;
+  padding: 14px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 15px;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.dash-chip:hover { color: #fff; background: var(--bg-hover); border-color: var(--border-strong); transform: translateY(-2px); }
+.dash-chip-icon {
+  width: 42px; height: 42px; border-radius: 11px;
+  background: #243444; color: #9bc9ff;
+  display: grid; place-items: center; font-size: 1.2rem; flex-shrink: 0;
+}
+.dash-chip-title { font-size: .92rem; font-weight: 600; line-height: 1.2; }
+.dash-chip-sub { font-size: .76rem; color: var(--text-muted); margin-top: 2px; }
+
+.dash-section-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px;
+}
+.dash-section-head h2 { font-size: 1.1rem; font-weight: 700; margin: 0; }
+.dash-section-head p { font-size: .84rem; color: var(--text-muted); margin: 2px 0 0; }
+
+.dash-place-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  overflow: hidden;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transition: transform .18s ease, border-color .18s ease;
+}
+.dash-place-card:hover { transform: translateY(-3px); border-color: var(--border-strong); }
+.dash-place-media { position: relative; height: 168px; background: #141a20; overflow: hidden; }
+.dash-place-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dash-place-fallback {
+  height: 100%; display: grid; place-items: center;
+  color: #6b7d8e; font-size: 2rem; background: #161d24;
+}
+.dash-place-body { padding: 14px 16px; display: flex; flex-direction: column; flex: 1; }
+.dash-notif-row {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.dash-notif-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.dash-notif-row:first-child { padding-top: 0; }
+.dash-notif-icon {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center; flex-shrink: 0; font-size: .95rem;
+}
+
+@media (max-width: 767.98px) {
+  .dash-status-bar { grid-template-columns: 1fr; gap: 16px; }
+  .dash-hero { padding: 20px; }
+}
+</style>
+
+<div class="dash-wrap" data-role="tourist">
+  <!-- Hero Greeting -->
+  <section class="dash-hero fade-in-up">
+    <div>
+      <h1>Welcome back, {{ current_user.name.split()[0] }}</h1>
+      <p>Your live safety overview and Google-powered travel discovery.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('main.places') }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-compass me-1"></i>Explore Places
+      </a>
+      <a href="{{ url_for('main.nearby_services') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-hospital me-1"></i>Nearby Services
+      </a>
+      <a href="{{ url_for('main.report_incident') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-exclamation-triangle me-1"></i>Report Incident
+      </a>
+    </div>
+  </section>
+
+  <!-- Live Location & Safety Score Strip -->
+  <section class="dash-status-bar fade-in-up">
+    <div class="d-flex align-items-center gap-3">
+      <span class="dash-loc-dot" id="locationDot"></span>
+      <div class="min-w-0">
+        <div class="fw-semibold small d-flex align-items-center gap-2" id="locationStatusText">
+          <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+          <span>Locating your device…</span>
+        </div>
+        <div id="coordsDisplay" class="text-muted mt-1" style="font-size:.8rem;">
+          Grant location access to enable safety checks and nearby recommendations.
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small fw-semibold text-secondary">Area Safety Score</span>
+        <span class="badge rounded-pill status-pending" id="safetyLabel">Pending GPS</span>
+      </div>
+      <div class="progress" style="height:8px;">
+        <div class="progress-bar bg-success" id="safetyBar" style="width:0%"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- KPI Row -->
+  <section class="row g-3 fade-in-up">
+    <div class="col-6 col-lg-3">
+      <div class="dash-kpi">
+        <div class="dash-kpi-icon blue"><i class="bi bi-geo-alt-fill"></i></div>
+        <div>
+          <div class="dash-kpi-value">{{ history_count }}</div>
+          <div class="dash-kpi-label">Places visited</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="dash-kpi">
+        <div class="dash-kpi-icon rose"><i class="bi bi-heart-fill"></i></div>
+        <div>
+          <div class="dash-kpi-value">{{ fav_count }}</div>
+          <div class="dash-kpi-label">Saved places</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="dash-kpi">
+        <div class="dash-kpi-icon amber"><i class="bi bi-exclamation-triangle-fill"></i></div>
+        <div>
+          <div class="dash-kpi-value">{{ recent_incidents|length }}</div>
+          <div class="dash-kpi-label">My reports</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="dash-kpi">
+        <div class="dash-kpi-icon green"><i class="bi bi-bell-fill"></i></div>
+        <div>
+          <div class="dash-kpi-value">{{ unread_count }}</div>
+          <div class="dash-kpi-label">Unread alerts</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick Navigation Chips -->
+  <section class="dash-actions fade-in-up">
+    <a class="dash-chip" href="{{ url_for('main.places') }}">
+      <span class="dash-chip-icon"><i class="bi bi-search"></i></span>
+      <span class="min-w-0">
+        <span class="d-block dash-chip-title">Explore India</span>
+        <span class="d-block dash-chip-sub">Destinations & reviews</span>
+      </span>
+      <i class="bi bi-chevron-right ms-auto text-muted"></i>
+    </a>
+    <a class="dash-chip" href="{{ url_for('main.nearby_services') }}">
+      <span class="dash-chip-icon" style="color:#62d98b;background:rgba(98,217,139,.12);"><i class="bi bi-hospital"></i></span>
+      <span class="min-w-0">
+        <span class="d-block dash-chip-title">Nearby Services</span>
+        <span class="d-block dash-chip-sub">Hospitals, police, ATMs</span>
+      </span>
+      <i class="bi bi-chevron-right ms-auto text-muted"></i>
+    </a>
+    <a class="dash-chip" href="{{ url_for('main.map_view') }}">
+      <span class="dash-chip-icon" style="color:#fcd34d;background:rgba(251,191,36,.12);"><i class="bi bi-map"></i></span>
+      <span class="min-w-0">
+        <span class="d-block dash-chip-title">Safe Route Map</span>
+        <span class="d-block dash-chip-sub">Google Maps & zones</span>
+      </span>
+      <i class="bi bi-chevron-right ms-auto text-muted"></i>
+    </a>
+    <a class="dash-chip" href="{{ url_for('main.emergency_contacts') }}">
+      <span class="dash-chip-icon" style="color:#fca5a5;background:rgba(239,68,68,.14);"><i class="bi bi-telephone-forward"></i></span>
+      <span class="min-w-0">
+        <span class="d-block dash-chip-title">Emergency Contacts</span>
+        <span class="d-block dash-chip-sub">Manage trusted people</span>
+      </span>
+      <i class="bi bi-chevron-right ms-auto text-muted"></i>
+    </a>
+  </section>
+
+  <!-- Live Google Places Recommendations -->
+  <section class="card fade-in-up">
+    <div class="card-body p-4">
+      <div class="dash-section-head">
+        <div>
+          <h2>Recommended near you</h2>
+          <p id="dashboardPlacesStatus" role="status" aria-live="polite">
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            Finding top-rated attractions with Google Places…
+          </p>
+        </div>
+        <a href="{{ url_for('main.nearby_places') }}" class="btn btn-sm btn-outline-primary flex-shrink-0">
+          View all <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+      </div>
+      <div class="row g-3" id="dashboardPlacesGrid"></div>
+    </div>
+  </section>
+
+  <!-- Activity Row -->
+  <section class="row g-4 fade-in-up">
+    <div class="col-12 col-lg-6">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <span class="fw-semibold">My Incident Reports</span>
+          <a href="{{ url_for('main.report_incident') }}" class="btn btn-sm btn-outline-secondary">+ New report</a>
+        </div>
+        <div class="card-body p-0">
+          {% if recent_incidents %}
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead><tr><th>Type</th><th>Status</th><th>Date</th></tr></thead>
+              <tbody>
+                {% for inc in recent_incidents %}
+                <tr>
+                  <td class="fw-medium">{{ inc.incident_type or 'General' }}</td>
+                  <td><span class="badge rounded-pill status-{{ inc.status }}">{{ inc.status|capitalize }}</span></td>
+                  <td class="small text-muted">{{ inc.created_at.strftime('%d %b %Y') if inc.created_at else '—' }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="text-center py-5 px-3 text-muted small">
+            <i class="bi bi-shield-check text-success fs-2 d-block mb-2"></i>
+            No incidents reported. Safe travels!
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <span class="fw-semibold">Recent Notifications</span>
+          <a href="{{ url_for('main.notifications') }}" class="btn btn-sm btn-outline-secondary">View all</a>
+        </div>
+        <div class="card-body">
+          {% if notifications %}
+            {% for n in notifications %}
+            <div class="dash-notif-row">
+              <div class="dash-notif-icon status-{{ 'active' if n.notif_type=='danger' else ('pending' if n.notif_type=='warning' else ('resolved' if n.notif_type=='success' else 'investigating')) }}">
+                <i class="bi bi-{% if n.notif_type=='danger' %}exclamation-triangle-fill{% elif n.notif_type=='success' %}check-circle-fill{% elif n.notif_type=='warning' %}exclamation-circle-fill{% else %}info-circle-fill{% endif %}"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="small fw-semibold text-truncate">{{ n.title }}</div>
+                <div class="text-muted" style="font-size:.8rem;">{{ (n.message or '')[:80] }}{% if n.message and n.message|length > 80 %}…{% endif %}</div>
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+          <div class="text-center py-5 text-muted small">
+            <i class="bi bi-bell-slash fs-2 d-block mb-2"></i>
+            You're all caught up — no unread notifications.
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+function dashboardDistanceKm(lat1, lon1, lat2, lon2) {
+  const rad = value => value * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function renderDashboardPlaces(features, userLat, userLng) {
+  const grid = document.getElementById('dashboardPlacesGrid');
+  const status = document.getElementById('dashboardPlacesStatus');
+  grid.replaceChildren();
+  const places = (features || []).slice().sort((a, b) =>
+    Number(b.properties?.rating || 0) - Number(a.properties?.rating || 0)
+  ).slice(0, 6);
+
+  if (!places.length) {
+    status.textContent = 'No attractions returned nearby. Try the full attractions explorer or a wider radius.';
+    return;
+  }
+  status.textContent = `Showing ${places.length} top-rated Google Places attractions near you.`;
+
+  places.forEach(feature => {
+    const props = feature.properties || {};
+    const coords = feature.geometry?.coordinates || [];
+    const lat = Number(coords[1]), lng = Number(coords[0]);
+    const col = el('div', 'col-12 col-md-6 col-xl-4');
+    const card = el('article', 'dash-place-card');
+
+    const media = el('div', 'dash-place-media');
+    if (props.photo_name) {
+      const img = el('img');
+      img.src = `/api/google-place-photo?name=${encodeURIComponent(props.photo_name)}`;
+      img.alt = props.name || 'Tourist attraction';
+      img.loading = 'lazy';
+      img.onerror = () => {
+        const fb = el('div', 'dash-place-fallback image-gradient-fallback image-gradient-dashboard');
+        fb.innerHTML = '<i class="bi bi-image"></i>';
+        img.replaceWith(fb);
+      };
+      media.appendChild(img);
+    } else {
+      const fb = el('div', 'dash-place-fallback image-gradient-fallback image-gradient-dashboard');
+      fb.innerHTML = '<i class="bi bi-geo-alt-fill"></i>';
+      media.appendChild(fb);
+    }
+    media.appendChild(el('span', 'cat-badge', String(props.category || 'attraction').replaceAll('_', ' ')));
+    card.appendChild(media);
+
+    const attribution = (props.photo_attributions || [])[0];
+    if (attribution && attribution.display_name) {
+      const credit = el('div', 'px-3 pt-2 text-muted');
+      credit.style.fontSize = '0.68rem';
+      if (attribution.uri && /^https?:\/\//i.test(attribution.uri)) {
+        const a = el('a', 'text-muted', attribution.display_name);
+        a.href = attribution.uri;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        credit.append(document.createTextNode('Photo: '), a);
+      } else {
+        credit.textContent = `Photo: ${attribution.display_name}`;
+      }
+      card.appendChild(credit);
+    }
+
+    const body = el('div', 'dash-place-body');
+    body.appendChild(el('div', 'fw-semibold text-white', props.name || 'Tourist attraction'));
+    const addr = el('div', 'text-muted small mt-1', props.address || 'Address not available');
+    addr.style.fontSize = '0.8rem';
+    body.appendChild(addr);
+
+    const meta = el('div', 'd-flex align-items-center justify-content-between mt-3 small');
+    const ratingVal = Number(props.rating);
+    const ratingCount = props.user_rating_count == null ? NaN : Number(props.user_rating_count);
+    const rating = el('span');
+    rating.style.color = '#62d98b';
+    rating.textContent = Number.isFinite(ratingVal) && ratingVal > 0
+      ? `★ ${ratingVal.toFixed(1)}${Number.isFinite(ratingCount) ? ` (${ratingCount.toLocaleString()})` : ''}`
+      : 'No rating yet';
+    meta.appendChild(rating);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      meta.appendChild(el('span', 'text-muted', `${dashboardDistanceKm(userLat, userLng, lat, lng).toFixed(1)} km away`));
+    }
+    body.appendChild(meta);
+
+    const actions = el('div', 'd-flex flex-wrap gap-2 mt-3 pt-2 border-top');
+    actions.style.borderColor = 'var(--border-subtle)';
+    const mapsLink = el('a', 'btn btn-sm btn-outline-secondary', 'Maps');
+    mapsLink.href = props.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${props.name || 'Tourist attraction'} ${props.address || ''}`)}`;
+    mapsLink.target = '_blank';
+    mapsLink.rel = 'noopener noreferrer';
+
+    const reviewsButton = el('button', 'btn btn-sm btn-outline-primary', 'Reviews');
+    reviewsButton.type = 'button';
+    const reviewsPanel = el('div', 'mt-2');
+    reviewsButton.setAttribute('aria-expanded', 'false');
+    reviewsPanel.hidden = true;
+    reviewsButton.addEventListener('click', () => {
+      window.loadGooglePlaceReviews(props.place_id, reviewsPanel, reviewsButton);
+    });
+    actions.append(mapsLink, reviewsButton);
+    body.append(actions, reviewsPanel);
+    card.appendChild(body);
+    col.appendChild(card);
+    grid.appendChild(col);
+  });
+}
+
+function loadDashboardPlaces(lat, lng) {
+  const status = document.getElementById('dashboardPlacesStatus');
+  fetch(`/api/nearby-places?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius=20000`)
+    .then(r => {
+      if (!r.ok) throw new Error(`Google Places request failed (${r.status})`);
+      return r.json();
+    })
+    .then(data => renderDashboardPlaces(data.features, lat, lng))
+    .catch(err => {
+      console.error('Dashboard Google Places recommendations failed:', err);
+      status.textContent = 'Google Places recommendations are temporarily unavailable. Please try again shortly.';
+    });
+}
+
+function loadLocationAndSafety() {
+  const dot = document.getElementById('locationDot');
+  const locText = document.getElementById('locationStatusText');
+  const coordsEl = document.getElementById('coordsDisplay');
+  const placeStatus = document.getElementById('dashboardPlacesStatus');
+  if (document.body.dataset.locationSharing !== 'enabled') {
+    dot.classList.add('denied');
+    locText.textContent = 'Location sharing is paused';
+    coordsEl.textContent = 'Enable location sharing in Profile settings to use safety monitoring.';
+    placeStatus.textContent = 'Location sharing is disabled. Explore Places remains available.';
+    document.getElementById('safetyLabel').textContent = 'Location off';
+    return;
+  }
+  if (!navigator.geolocation) {
+    dot.classList.add('denied');
+    locText.textContent = 'Geolocation unavailable';
+    placeStatus.textContent = 'Use Explore Places to search destinations manually.';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    dot.classList.add('active');
+    locText.textContent = 'Live location active';
+    coordsEl.textContent = `Coordinates: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    loadDashboardPlaces(lat, lng);
+
+    fetch('/safe-route', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({dest_lat: lat, dest_lng: lng}),
+    }).then(r => r.json()).then(d => {
+      const score = Number(d.score ?? 100);
+      const bar = document.getElementById('safetyBar');
+      const lbl = document.getElementById('safetyLabel');
+      bar.style.width = score + '%';
+      const tone = score >= 70 ? 'resolved' : (score >= 40 ? 'pending' : 'active');
+      const barTone = score >= 70 ? 'bg-success' : (score >= 40 ? 'bg-warning' : 'bg-danger');
+      bar.className = 'progress-bar ' + barTone;
+      lbl.textContent = `${score}% Safe`;
+      lbl.className = `badge rounded-pill status-${tone}`;
+    }).catch(() => {});
+  }, () => {
+    dot.classList.add('denied');
+    locText.textContent = 'Location permission denied';
+    coordsEl.textContent = 'Enable browser location for live danger-zone monitoring.';
+    placeStatus.textContent = 'Allow location access or open Explore Places to browse destinations.';
+  });
+}
+
+document.addEventListener('DOMContentLoaded', loadLocationAndSafety);
+</script>
+{% endblock %}

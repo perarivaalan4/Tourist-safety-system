@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% block title %}Nearby Tourist Places{% endblock %}
+{% block head %}
+<style>
+  #nearbyPlacesMap { height: 460px; width: 100%; border-radius: 0 0 14px 14px; }
+  .tourist-place-card { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+  .tourist-place-card:hover { transform: translateY(-2px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12); }
+  .place-distance { color: #198754; font-weight: 600; }
+  .place-category-icon { width: 42px; height: 42px; display:flex; align-items:center; justify-content:center; border-radius:12px; background:#eef5ff; color:#0d6efd; font-size:1.25rem; flex:0 0 42px; }
+  .tourist-place-photo { width:100%; height:190px; object-fit:cover; display:block; background:#222a33; }
+  .tourist-place-photo-fallback { height:190px; display:flex; align-items:center; justify-content:center; background:#222a33; color:#93a1ae; font-size:2rem; }
+  .place-filter {
+    background: var(--bg-panel);
+    border-color: var(--border-strong) !important;
+    color: var(--text-primary);
+  }
+  .place-filter:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .place-filter.active {
+    background: var(--accent-soft);
+    border-color: var(--accent) !important;
+    color: #b6d7ff;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-compass-fill text-primary me-2"></i>Nearby Tourist Places</h1>
+    <p class="page-subtitle">Discover nearby attractions, heritage sites, parks and museums around your current GPS location.</p>
+  </div>
+  <button type="button" class="btn btn-outline-primary" id="refreshPlacesBtn" onclick="refreshNearbyPlaces()">
+    <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+  </button>
+</div>
+
+<div class="alert alert-info" id="placesLocationStatus" role="status" aria-live="polite">
+  <i class="bi bi-geo-alt me-2"></i>Getting your current location…
+</div>
+
+<div class="row g-3 mb-4" id="placeFilters">
+  <div class="col-6 col-md-4 col-lg-2"><button class="btn w-100 py-3 border place-filter active" data-place-filter="all" onclick="filterNearbyPlaces('all')"><i class="bi bi-grid-fill fs-4 d-block mb-1"></i><span class="small fw-semibold">All Places</span></button></div>
+  <div class="col-6 col-md-4 col-lg-2"><button class="btn w-100 py-3 border place-filter" data-place-filter="attraction" onclick="filterNearbyPlaces('attraction')"><i class="bi bi-camera-fill fs-4 d-block mb-1"></i><span class="small fw-semibold">Attractions</span></button></div>
+  <div class="col-6 col-md-4 col-lg-2"><button class="btn w-100 py-3 border place-filter" data-place-filter="heritage" onclick="filterNearbyPlaces('heritage')"><i class="bi bi-bank2 fs-4 d-block mb-1"></i><span class="small fw-semibold">Heritage</span></button></div>
+  <div class="col-6 col-md-4 col-lg-2"><button class="btn w-100 py-3 border place-filter" data-place-filter="nature" onclick="filterNearbyPlaces('nature')"><i class="bi bi-tree-fill fs-4 d-block mb-1"></i><span class="small fw-semibold">Nature</span></button></div>
+  <div class="col-6 col-md-4 col-lg-2"><button class="btn w-100 py-3 border place-filter" data-place-filter="museum" onclick="filterNearbyPlaces('museum')"><i class="bi bi-building fs-4 d-block mb-1"></i><span class="small fw-semibold">Museums</span></button></div>
+</div>
+
+<div class="card fade-in-up mb-3">
+  <div class="card-header fw-semibold">
+    <i class="bi bi-map text-primary me-2"></i>Tourist places map
+    <span class="text-muted fw-normal small ms-2" id="placesMapStatus">Waiting for location</span>
+  </div>
+  <div id="nearbyPlacesMap"></div>
+</div>
+<div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+  <h5 class="mb-0">Places around you</h5>
+  <span class="small text-muted" id="placesCount">0 places</span>
+</div>
+<div id="nearbyPlacesList" class="row g-3" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+  const RADIUS_METERS = 10000;
+  const MAX_RESULTS = 80;
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+  const GOOGLE_PLACES_ENDPOINT = '/api/nearby-places';
+  const CACHE_PREFIX = 'safora_tourist_places_google_v3:';
+  const CATEGORY_META = {
+    attraction: {label: 'Attraction', icon: 'bi-camera-fill', color: '#0d6efd'},
+    heritage: {label: 'Heritage', icon: 'bi-bank2', color: '#8b5cf6'},
+    nature: {label: 'Nature & Parks', icon: 'bi-tree-fill', color: '#198754'},
+    museum: {label: 'Museum & Gallery', icon: 'bi-building', color: '#d39e00'}
+  };
+  let map = null;
+  let infoWindow = null;
+  let userLocation = null;
+  let userMarker = null;
+  let placeMarkers = [];
+  let allPlaces = [];
+  let loading = false;
+  let activeFilter = 'all';
+
+  const statusBox = document.getElementById('placesLocationStatus');
+  const mapStatus = document.getElementById('placesMapStatus');
+  const list = document.getElementById('nearbyPlacesList');
+  const count = document.getElementById('placesCount');
+  const refreshButton = document.getElementById('refreshPlacesBtn');
+
+  function setStatus(message, type='info') {
+    statusBox.className = `alert alert-${type}`;
+    statusBox.textContent = message;
+  }
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+  function distanceMeters(a,b) {
+    const rad = v => v * Math.PI / 180;
+    const dLat = rad(b.lat-a.lat), dLng = rad(b.lng-a.lng);
+    const lat1 = rad(a.lat), lat2 = rad(b.lat);
+    const h = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLng/2)**2;
+    return 6371000 * 2 * Math.asin(Math.sqrt(h));
+  }
+  function formatDistance(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m/1000).toFixed(1)} km`; }
+  async function fetchGooglePlaces(lat,lng) {
+    const params = new URLSearchParams({lat, lng, radius:RADIUS_METERS});
+    const response = await fetch(`${GOOGLE_PLACES_ENDPOINT}?${params}`, {credentials:'same-origin', headers:{'Accept':'application/json'}});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Google Places returned HTTP ${response.status}`);
+    if (!Array.isArray(data.features)) throw new Error('Google Places returned an unexpected response.');
+    return data.features;
+  }
+  function clearMarkers() { placeMarkers.forEach(marker => marker.setMap(null)); placeMarkers = []; }
+  function renderPlaces(filter='all') {
+    activeFilter = filter;
+    document.querySelectorAll('[data-place-filter]').forEach(btn => {
+      const selected = btn.dataset.placeFilter === filter;
+      btn.classList.toggle('active',selected);
+      btn.setAttribute('aria-pressed',String(selected));
+    });
+    clearMarkers();
+    list.replaceChildren();
+    const visible = filter === 'all' ? allPlaces : allPlaces.filter(p => p.category === filter);
+    count.textContent = `${visible.length} places`;
+    if (!visible.length) {
+      list.innerHTML = '<div class="col-12"><div class="alert alert-secondary">No matching tourist places were returned within 10 km. Coverage depends on available place data.</div></div>';
+      mapStatus.textContent = 'No matching places found';
+      return;
+    }
+    const bounds = new google.maps.LatLngBounds();
+    bounds.extend(userLocation);
+    visible.forEach((place,index) => {
+      const meta = CATEGORY_META[place.category];
+      const marker = new google.maps.Marker({
+        map, position:place.position, title:place.name,
+        label:{text:String(index+1),color:'#fff',fontWeight:'600'},
+        icon:{path:google.maps.SymbolPath.CIRCLE,scale:11,fillColor:meta.color,fillOpacity:1,strokeColor:'#fff',strokeWeight:2}
+      });
+      placeMarkers.push(marker);
+      bounds.extend(place.position);
+      marker.addListener('click', () => {
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${place.position.lat},${place.position.lng}`;
+        const rating = Number(place.rating);
+        const ratingText = Number.isFinite(rating) && rating > 0 ? `★ ${rating.toFixed(1)}/5` : 'Rating unavailable';
+        const reviewCount = place.userRatingCount == null ? NaN : Number(place.userRatingCount);
+        const countText = Number.isFinite(reviewCount) ? ` (${reviewCount.toLocaleString()} reviews)` : '';
+        infoWindow.setContent(`<div style="min-width:180px"><strong>${escapeHtml(place.name)}</strong><br>${escapeHtml(meta.label)}<br>${escapeHtml(place.address)}<br>${ratingText}${countText}<br>${formatDistance(place.distance)} away<br><a href="${mapsUrl}" target="_blank" rel="noopener">Open in Google Maps</a></div>`);
+        infoWindow.open({map,anchor:marker});
+      });
+      const col = document.createElement('div'); col.className='col-12 col-md-6 col-xl-4';
+      const card = document.createElement('div'); card.className='card h-100 shadow-sm tourist-place-card';
+      const photoWrap = document.createElement('div');
+      if (place.photo_name) {
+        const photo = document.createElement('img'); photo.className='tourist-place-photo'; photo.loading='lazy';
+        photo.alt=`${place.name} photo`; photo.src=`/api/google-place-photo?name=${encodeURIComponent(place.photo_name)}`;
+        photo.onerror=()=>{ const fallback=document.createElement('div'); fallback.className='tourist-place-photo-fallback image-gradient-fallback image-gradient-places'; fallback.innerHTML='<i class="bi bi-image" aria-hidden="true"></i>'; photo.replaceWith(fallback); };
+        photoWrap.append(photo);
+      } else { photoWrap.className='tourist-place-photo-fallback image-gradient-fallback image-gradient-places'; photoWrap.innerHTML='<i class="bi bi-image" aria-hidden="true"></i>'; }
+      const body = document.createElement('div'); body.className='card-body';
+      const top = document.createElement('div'); top.className='d-flex align-items-start gap-3 mb-2';
+      const icon = document.createElement('div'); icon.className='place-category-icon'; icon.innerHTML=`<i class="bi ${meta.icon}"></i>`;
+      const headingWrap = document.createElement('div'); headingWrap.className='flex-grow-1';
+      const heading = document.createElement('h6'); heading.className='fw-bold mb-1'; heading.textContent=place.name;
+      const badge = document.createElement('span'); badge.className='badge'; badge.style.backgroundColor=meta.color; badge.textContent=meta.label;
+      headingWrap.append(heading,badge); top.append(icon,headingWrap);
+      const address = document.createElement('p'); address.className='small text-muted mb-2'; address.textContent=place.address;
+      const rating = Number(place.rating);
+      const ratingCount = place.userRatingCount == null ? NaN : Number(place.userRatingCount);
+      const ratingDetails = document.createElement('div');
+      ratingDetails.className='small text-warning mb-2';
+      ratingDetails.textContent = Number.isFinite(rating) && rating > 0
+        ? `★ ${rating.toFixed(1)}/5${Number.isFinite(ratingCount) ? ` · ${ratingCount.toLocaleString()} reviews` : ''}`
+        : 'Rating unavailable';
+      const distance = document.createElement('div'); distance.className='place-distance small mb-3'; distance.textContent=`${formatDistance(place.distance)} from your location`;
+      const actions = document.createElement('div'); actions.className='d-flex gap-2 flex-wrap';
+      const directions = document.createElement('a'); directions.className='btn btn-sm btn-primary'; directions.textContent='Get Directions';
+      directions.href=`https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${place.position.lat},${place.position.lng}&travelmode=driving`;
+      directions.target='_blank'; directions.rel='noopener noreferrer';
+      const osm = document.createElement('a'); osm.className='btn btn-sm btn-outline-secondary'; osm.textContent='View in Google Maps';
+      osm.href=`https://www.google.com/maps/search/?api=1&query=${place.position.lat},${place.position.lng}`; osm.target='_blank'; osm.rel='noopener noreferrer';
+      const reviewsButton = document.createElement('button');
+      reviewsButton.type = 'button';
+      reviewsButton.className = 'btn btn-sm btn-outline-primary';
+      reviewsButton.textContent = `Show Google reviews${Number.isFinite(ratingCount) ? ` (${ratingCount.toLocaleString()})` : ''}`;
+      reviewsButton.setAttribute('aria-expanded', 'false');
+      const reviewsPanel = document.createElement('div');
+      reviewsPanel.className = 'mt-2 google-reviews-panel';
+      reviewsPanel.setAttribute('role', 'status');
+      reviewsPanel.setAttribute('aria-live', 'polite');
+      reviewsPanel.hidden = true;
+      reviewsPanel.addEventListener('click', event => event.stopPropagation());
+      reviewsButton.addEventListener('click', event => {
+        event.stopPropagation();
+        window.loadGooglePlaceReviews(place.place_id, reviewsPanel, reviewsButton);
+      });
+      actions.append(directions,osm,reviewsButton);
+      body.append(top,address,ratingDetails,distance,actions,reviewsPanel); card.append(photoWrap,body);
+      const attribution=(place.photo_attributions||[])[0];
+      if (attribution && attribution.display_name) {
+        const credit=document.createElement('div'); credit.className='small text-muted px-3 pb-2'; credit.style.fontSize='0.65rem'; credit.textContent=`Photo: ${attribution.display_name}`;
+        if (attribution.uri && /^https?:\/\//i.test(attribution.uri)) { const link=document.createElement('a'); link.href=attribution.uri; link.target='_blank'; link.rel='noopener noreferrer'; link.textContent=attribution.display_name; credit.replaceChildren(document.createTextNode('Photo: '),link); }
+        card.append(credit);
+      }
+      col.append(card); list.append(col);
+      card.addEventListener('click',event => {
+        if (event.target.closest('a,button')) return;
+        map.panTo(place.position); map.setZoom(16); google.maps.event.trigger(marker,'click');
+      });
+    });
+    mapStatus.textContent=`Showing ${visible.length} of ${allPlaces.length} nearby places`;
+    if (visible.length > 1) map.fitBounds(bounds); else { map.setCenter(visible[0].position); map.setZoom(15); }
+  }
+  async function loadNearbyPlaces(force=false) {
+    if (!userLocation || loading) return;
+    loading=true; refreshButton.disabled=true;
+    setStatus('Searching Google Places for tourist attractions near your location…','info');
+    mapStatus.textContent='Loading nearby tourist places…';
+    try {
+      const {lat,lng}=userLocation;
+      const cacheKey=CACHE_PREFIX+`${lat.toFixed(3)}:${lng.toFixed(3)}`;
+      let features=null;
+      if (!force) {
+        try {
+          const cached=JSON.parse(sessionStorage.getItem(cacheKey)||'null');
+          if (cached && Date.now()-cached.timestamp<CACHE_TTL_MS) features=cached.features;
+        } catch (_) {}
+      }
+      if (!features) {
+        features=await fetchGooglePlaces(lat,lng);
+        try { sessionStorage.setItem(cacheKey,JSON.stringify({timestamp:Date.now(),features})); } catch (_) {}
+      }
+      const seen=new Set();
+      allPlaces=features.map(feature => {
+        const props=feature.properties||{};
+        const coords=((feature.geometry||{}).coordinates)||[];
+        if (coords.length<2) return null;
+        const category=CATEGORY_META[props.category] ? props.category : 'attraction';
+        const position={lat:Number(coords[1]),lng:Number(coords[0])};
+        const key=props.id||`${position.lat.toFixed(6)}:${position.lng.toFixed(6)}:${category}`;
+        if (seen.has(key)) return null; seen.add(key);
+        return {osmType:'',osmId:'',name:props.name||CATEGORY_META[category].label,
+          address:props.address||'Address not available',position,category,
+          place_id:props.place_id||null,rating:props.rating,userRatingCount:props.user_rating_count,
+          google_maps_url:props.google_maps_url||null,
+          photo_name:props.photo_name||null,photo_attributions:props.photo_attributions||[],
+          distance:distanceMeters(userLocation,position)};
+      }).filter(Boolean).sort((a,b)=>a.distance-b.distance).slice(0,MAX_RESULTS);
+      renderPlaces('all');
+      setStatus(`Found ${allPlaces.length} nearby tourist places from Google Places within 10 km.`, 'success');
+    } catch(error) {
+      console.error('Nearby tourist places lookup failed:',error);
+      mapStatus.textContent='Search failed';
+      setStatus(`${error.message || 'Could not load nearby tourist places.'} Check your GOOGLE_PLACES_API_KEY in .env.`,'danger');
+    } finally { loading=false; refreshButton.disabled=false; }
+  }
+  window.filterNearbyPlaces = filter => { if (allPlaces.length || filter==='all') renderPlaces(filter); };
+  window.refreshNearbyPlaces = () => {
+    if (!userLocation) { requestLocation(); return; }
+    loadNearbyPlaces(true);
+  };
+  function requestLocation() {
+    if (document.body.dataset.locationSharing !== 'enabled') {
+      setStatus('Location sharing is disabled. Enable it in Profile settings to search nearby places.','warning');
+      mapStatus.textContent='Location sharing disabled';
+      return;
+    }
+    if (!navigator.geolocation) { setStatus('This browser does not support location access.','danger'); return; }
+    setStatus('Requesting your current GPS location…','info');
+    navigator.geolocation.getCurrentPosition(position => {
+      userLocation={lat:position.coords.latitude,lng:position.coords.longitude};
+      map.setCenter(userLocation); map.setZoom(14);
+      if (userMarker) userMarker.setMap(null);
+      userMarker=new google.maps.Marker({map,position:userLocation,title:'Your current location',icon:{path:google.maps.SymbolPath.CIRCLE,scale:9,fillColor:'#0d6efd',fillOpacity:1,strokeColor:'#fff',strokeWeight:3},zIndex:1000});
+      loadNearbyPlaces(false);
+    },error => {
+      const messages={1:'Location permission was denied. Allow location access and reload this page.',2:'Your location could not be determined. Check your device GPS/location settings.',3:'GPS request timed out. Try again where GPS reception is better.'};
+      setStatus(messages[error.code]||'Unable to get your current location.','warning');
+      mapStatus.textContent='Location unavailable';
+    },{enableHighAccuracy:false,timeout:12000,maximumAge:120000});
+  }
+  window.initNearbyPlacesMap = function() {
+    map=new google.maps.Map(document.getElementById('nearbyPlacesMap'),{center:{lat:20.5937,lng:78.9629},zoom:5,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
+    infoWindow=new google.maps.InfoWindow(); requestLocation();
+  };
+  const script=document.createElement('script');
+  script.src=`https://maps.googleapis.com/maps/api/js?key={{ api_key|urlencode }}&callback=initNearbyPlacesMap&v=weekly&loading=async`;
+  script.async=true; script.defer=true;
+  script.onerror=()=>{setStatus('Google Maps could not load. Check the Maps JavaScript API key and website restrictions. Google Places supplies tourist-place search results.','danger');mapStatus.textContent='Map failed to load';};
+  document.head.appendChild(script);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0d1116">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Create account — SAFORA</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/safora.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/peri_styles.css') }}">
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="container">
+      <a href="{{ url_for('main.index') }}" class="brand"><span class="dot"></span> SAFORA</a>
+      <div class="nav-links">
+        <a href="{{ url_for('main.login') }}" class="auth-link">Already have an account? Log in</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="auth-wrap">
+    <div class="auth-card" style="max-width:540px;">
+      <div class="auth-head">
+        <span class="eyebrow"><i class="bi bi-person-plus"></i> Tourist registration</span>
+        <h2>Create your SAFORA account</h2>
+        <p class="hint" style="margin:6px 0 0;">Set up your safety profile and start exploring live destinations.</p>
+      </div>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for cat, msg in messages %}
+            <div class="flash-msg {{ cat }}" role="alert">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form id="regForm" method="POST" action="{{ url_for('main.register') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <label for="fullName">Full name</label>
+          <input type="text" id="fullName" name="name" required maxlength="100" autocomplete="name" placeholder="e.g. Aanya Sharma">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="email">Email address</label>
+            <input type="email" id="email" name="email" required maxlength="120" autocomplete="email" placeholder="you@example.com">
+          </div>
+          <div class="field">
+            <label for="phone">Phone number</label>
+            <input type="tel" id="phone" name="phone" maxlength="20" autocomplete="tel" placeholder="+91 98xxxxxxxx">
+          </div>
+        </div>
+        <div class="field">
+          <label for="password">Password (minimum 10 characters)</label>
+          <input type="password" id="password" name="password" required minlength="10" autocomplete="new-password" placeholder="At least 10 characters">
+        </div>
+
+        <div style="border-top:1px solid var(--line);margin:20px 0 16px;padding-top:16px;">
+          <div style="font-size:0.84rem;font-weight:600;color:#c5ced6;margin-bottom:12px;">
+            <i class="bi bi-telephone-forward"></i>             Emergency contact (required)
+          </div>
+          <div class="grid-2">
+            <div class="field" style="margin-bottom:10px;">
+              <label for="ecName">Contact name</label>
+              <input type="text" id="ecName" name="ecName" required maxlength="100" autocomplete="name" placeholder="e.g. Rohan Sharma">
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label for="ecPhone">Contact phone</label>
+              <input type="tel" id="ecPhone" name="ecPhone" required maxlength="20" autocomplete="tel" placeholder="+91 98xxxxxxxx">
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:4px;">
+            <label for="ecRelation">Relationship</label>
+            <input type="text" id="ecRelation" name="ecRelation" maxlength="50" placeholder="e.g. Parent, Spouse, Friend">
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:10px;">Create account</button>
+      </form>
+
+      <p class="hint" style="margin-top:18px;text-align:center;">
+        Already registered? <a href="{{ url_for('main.login') }}" style="color:#8cc2ff;font-weight:600;">Log in</a>
+      </p>
+    </div>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Help & Support{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-chat-square-text text-primary me-2"></i>Help & Support</h1><p class="page-subtitle">Find answers or report a technical issue.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<div class="row g-3">
+  <div class="col-12 col-xl-5">
+    <section class="account-panel h-100">
+      <h2 class="account-section-title mb-3">Frequently asked questions</h2>
+      <div class="accordion" id="supportFaq">
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqLocation">Why does SAFORA ask for location?</button></h3>
+          <div id="faqLocation" class="accordion-collapse collapse show" data-bs-parent="#supportFaq"><div class="accordion-body small">Location can power nearby searches and danger-zone checks. You can turn SAFORA's location use off here or revoke the browser permission in your device settings. SAFORA cannot override browser permission.</div></div>
+        </div>
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqSos">Does SOS guarantee help will arrive?</button></h3>
+          <div id="faqSos" class="accordion-collapse collapse" data-bs-parent="#supportFaq"><div class="accordion-body small">No. SOS is recorded in SAFORA and shown to application administrators; the app does not dispatch emergency services or guarantee receipt or response. Contact local emergency services directly.</div></div>
+        </div>
+        <div class="accordion-item">
+          <h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqPrivacy">How do I remove my information?</button></h3>
+          <div id="faqPrivacy" class="accordion-collapse collapse" data-bs-parent="#supportFaq"><div class="accordion-body small">Use Privacy & Security in your profile to delete your account and account-linked records. Read the <a href="{{ url_for('main.legal_document', slug='privacy') }}">Privacy Policy</a> for details.</div></div>
+        </div>
+      </div>
+      <div class="border-top border-secondary-subtle mt-4 pt-3">
+        <h3 class="h6 fw-bold">Contact</h3>
+        {% if support_email %}
+        <a href="mailto:{{ support_email }}">{{ support_email }}</a>
+        {% else %}
+        <p class="account-help mb-0">A support email address has not been configured. Messages submitted here are stored by the application; there is no support inbox or email delivery.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+  <div class="col-12 col-xl-7">
+    <section class="account-panel">
+      <h2 class="account-section-title mb-3">Get help</h2>
+      <p class="account-help">Report a technical issue or ask a question. Your message is stored with your account; no email delivery or in-app support inbox is currently configured.</p>
+      <form method="post" action="{{ url_for('main.profile_support') }}">
+        <div class="mb-3"><label class="form-label" for="supportCategory">What is this about?</label><select class="form-select" id="supportCategory" name="category" required>{% for key, label in categories.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="mb-3"><label class="form-label" for="supportSubject">Subject</label><input class="form-control" id="supportSubject" name="subject" maxlength="120" minlength="3" required></div>
+        <div class="mb-3"><label class="form-label" for="supportMessage">Message</label><textarea class="form-control" id="supportMessage" name="message" rows="6" minlength="10" maxlength="4000" required></textarea><div class="form-text">10–4000 characters.</div></div>
+        <button class="btn btn-primary" type="submit"><i class="bi bi-send me-1"></i>Submit message</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

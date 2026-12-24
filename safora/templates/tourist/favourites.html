@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}My Favourites{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-heart-fill text-danger me-2"></i>My Favourites</h1>
+    <p class="page-subtitle">Bookmarked tourist places</p>
+  </div>
+</div>
+<div class="row g-4">
+  {% if places %}
+    {% for place in places %}
+    <div class="col-12 col-md-6 col-lg-4 fade-in-up">
+      <div class="place-card card position-relative">
+        <div class="position-relative" style="height:160px;overflow:hidden;">
+          <img src="{{ url_for('main.uploaded_file', filename=place.image) if place.image and place.image != 'place_default.jpg' else url_for('static', filename='images/safora.png') }}"
+               class="w-100 h-100" style="object-fit:cover;" alt="{{ place.name }}"
+               onerror="this.src='{{ url_for('static', filename='images/safora.png') }}'">
+          <span class="cat-badge">{{ place.category }}</span>
+        </div>
+        <div class="card-body">
+          <h6 class="fw-bold">{{ place.name }}</h6>
+          <div class="text-muted small mb-2"><i class="bi bi-geo me-1"></i>{{ place.address[:40] if place.address else 'India' }}</div>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('main.place_detail', place_id=place.id) }}" class="btn btn-primary btn-sm flex-grow-1">View</a>
+            <button class="btn btn-danger btn-sm" onclick="toggleFav({{ place.id }}, this)">
+              <i class="bi bi-heart-fill"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+  <div class="col-12">
+    <div class="card text-center py-5">
+      <div class="card-body">
+        <i class="bi bi-heart fs-1 text-muted mb-3 d-block"></i>
+        <h5 class="text-muted">No favourites yet</h5>
+        <a href="{{ url_for('main.places') }}" class="btn btn-primary">Browse Places</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

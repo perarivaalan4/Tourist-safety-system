@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}SOS Management{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title text-danger"><i class="bi bi-alarm-fill me-2"></i>SOS Alert Management</h1>
+    <p class="page-subtitle">{{ sos_alerts|length }} total SOS alerts — {{ sos_alerts|selectattr('status','eq','active')|list|length }} active</p>
+  </div>
+</div>
+
+{% set active_sos = sos_alerts|selectattr('status','eq','active')|list %}
+{% if active_sos %}
+<div class="alert alert-danger d-flex align-items-center gap-3 mb-4 fade-in-up" style="border-radius:16px;">
+  <i class="bi bi-alarm-fill fs-2 flex-shrink-0" style="animation:sosPulse 1.5s infinite;"></i>
+  <div>
+    <strong>{{ active_sos|length }} ACTIVE SOS ALERT(S)!</strong>
+    Immediate attention required. Scroll down to resolve.
+  </div>
+</div>
+{% endif %}
+
+<div class="card fade-in-up">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr><th>#</th><th>Tourist</th><th>Contact</th><th>Message</th><th>Location</th><th>Time</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for s in sos_alerts %}
+          <tr id="sos-row-{{ s.id }}" {% if s.status == 'active' %}class="sos-row-active"{% endif %}>
+            <td class="small text-muted">{{ s.id }}</td>
+            <td>
+              <div class="fw-semibold small">{{ s.user.name }}</div>
+              <div class="text-muted" style="font-size:0.72rem;">{{ s.user.email }}</div>
+            </td>
+            <td class="small">{{ s.user.phone or '—' }}</td>
+            <td class="small">{{ s.message[:50] if s.message else '—' }}</td>
+            <td>
+              {% if s.latitude %}
+              <a href="https://maps.google.com/?q={{ s.latitude }},{{ s.longitude }}" target="_blank" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-geo-alt-fill me-1"></i>Open Map
+              </a>
+              {% else %}
+              <span class="text-muted small">No GPS</span>
+              {% endif %}
+            </td>
+            <td class="small">
+              <div>{{ s.created_at.strftime('%d %b %Y') }}</div>
+              <div class="text-muted">{{ s.created_at.strftime('%H:%M:%S') }}</div>
+            </td>
+            <td class="sos-status">
+              <span class="badge status-{{ s.status }}">{{ s.status|capitalize }}</span>
+              {% if s.resolved_at %}
+              <div class="text-muted" style="font-size:0.7rem;">{{ s.resolved_at.strftime('%H:%M') }}</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if s.status == 'active' %}
+              <button class="btn btn-success btn-sm resolve-btn" onclick="resolveSOSAdmin({{ s.id }})">
+                <i class="bi bi-check2-circle me-1"></i>Resolve
+              </button>
+              {% else %}
+              <span class="text-muted small">Resolved</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not sos_alerts %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-check-circle-fill text-success fs-1 mb-3 d-block"></i>
+      <p>No SOS alerts. All tourists are safe!</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

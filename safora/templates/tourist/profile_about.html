@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}About SAFORA{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-shield-check text-primary me-2"></i>About SAFORA</h1><p class="page-subtitle">Smart Tourist Safety Monitoring System</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<section class="account-panel">
+  <div class="d-flex align-items-center gap-3 mb-4">
+    <img src="{{ url_for('static', filename='images/safora.png') }}" alt="SAFORA" width="64" height="64" class="rounded-3">
+    <div><h2 class="h4 fw-bold mb-1">SAFORA</h2><div class="text-muted">Smart Tourist Safety Monitoring System</div></div>
+  </div>
+  <p>SAFORA provides tourist account tools, location-based safety information, nearby place discovery, incident reporting, SOS recording and authority dashboards. Its information is supportive and should not be treated as an emergency-response service or a guarantee of safety.</p>
+  <dl class="row mt-4">
+    <dt class="col-sm-4">Application version</dt><dd class="col-sm-8">{{ app_version }}</dd>
+    <dt class="col-sm-4">Project team</dt><dd class="col-sm-8">{{ team_name or 'Team/developer details have not been configured.' }}</dd>
+    <dt class="col-sm-4">Support contact</dt><dd class="col-sm-8">{% if support_email %}<a href="mailto:{{ support_email }}">{{ support_email }}</a>{% else %}Not configured. Use Help & Support to record feedback; no email delivery is set up.{% endif %}</dd>
+  </dl>
+</section>
+<section class="account-panel mt-3">
+  <h2 class="account-section-title mb-3">Acknowledgements</h2>
+  <ul class="mb-0">
+    <li>Google Maps Platform and Google Places API provide maps and place search, details, reviews and photos when configured by the operator.</li>
+    <li>Bootstrap and Bootstrap Icons are loaded from cdnjs; the Inter font is loaded from Google Fonts.</li>
+    <li>The repository contains an OpenStreetMap Overpass client module; the current application routes do not call it.</li>
+  </ul>
+  <a class="btn btn-outline-primary btn-sm mt-3" href="{{ url_for('main.legal_document', slug='licenses') }}"><i class="bi bi-journal-text me-1"></i>Open-source licenses</a>
+</section>
+{% endblock %}

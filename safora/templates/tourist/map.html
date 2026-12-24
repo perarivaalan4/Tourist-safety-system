@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}Map & Safe Routes{% endblock %}
+{% block head %}<style>#routeMap{height:500px;width:100%;}</style>{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-map-fill text-primary me-2"></i>Map & Safe Routes</h1>
+    <p class="page-subtitle">View tourist places, danger zones and plan safe routes</p>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-12 col-lg-4 order-lg-2">
+    <div class="card mb-3 fade-in-up">
+      <div class="card-header fw-semibold"><i class="bi bi-navigation-fill text-primary me-2"></i>Plan Route</div>
+      <div class="card-body">
+        <div class="mb-3">
+          <label class="form-label small">Destination</label>
+          <select class="form-select" id="destSelect" onchange="updateDest()">
+            <option value="">Choose a tourist place...</option>
+            {% for p in places %}
+            <option value="{{ p.latitude }},{{ p.longitude }}" data-name="{{ p.name }}">{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="d-grid gap-2">
+          <button class="btn btn-primary" onclick="calcRoute()"><i class="bi bi-navigation me-1"></i>Get Directions</button>
+          <button class="btn btn-outline-success" onclick="checkRoute()"><i class="bi bi-shield-check me-1"></i>Check Safe Route</button>
+        </div>
+        <div id="routeResult" class="mt-3"></div>
+      </div>
+    </div>
+
+    <div class="card fade-in-up">
+      <div class="card-header fw-semibold small"><i class="bi bi-exclamation-octagon text-danger me-2"></i>Danger Zones</div>
+      <div class="card-body p-0">
+        {% if danger_zones %}
+        <ul class="list-group list-group-flush">
+          {% for z in danger_zones %}
+          <li class="list-group-item py-2 small">
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge risk-{{ z.risk_level }}">{{ z.risk_level|upper }}</span>
+              <span class="fw-semibold">{{ z.name }}</span>
+            </div>
+            <div class="text-muted" style="font-size:0.75rem;margin-top:2px;">Radius: {{ z.radius }}m</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="text-center text-muted py-3 small">No active danger zones.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-8 order-lg-1">
+    <div class="card fade-in-up">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <span class="fw-semibold"><i class="bi bi-layers text-primary me-2"></i>Interactive Map</span>
+        <span class="badge bg-primary">Google Maps</span>
+      </div>
+      {% if api_key %}
+      <div id="routeMap"></div>
+      {% else %}
+      <div class="p-4 text-center text-muted">
+        Google Maps API key is not configured. Add <code>GOOGLE_MAPS_API_KEY</code> to your <code>.env</code> file to enable the interactive map.
+      </div>
+      {% endif %}
+      <div class="card-footer small text-muted d-flex flex-wrap gap-3">
+        <span><i class="bi bi-geo-alt-fill text-primary me-1"></i>Tourist Places</span>
+        <span><i class="bi bi-circle-fill text-danger me-1"></i>Danger Zones</span>
+        <span><i class="bi bi-cursor-fill text-success me-1"></i>Your Location</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const jsonPlaces = [
+{% for p in places %}
+  {id: {{ p.id }}, name: {{ p.name|tojson }}, lat: {{ p.latitude or 0 }}, lng: {{ p.longitude or 0 }}, category: {{ (p.category or '')|tojson }}, score: {{ p.safety_score or 0 }}},
+{% endfor %}
+];
+
+const dangerZones = [
+{% for z in danger_zones %}
+  {name: {{ z.name|tojson }}, lat: {{ z.latitude }}, lng: {{ z.longitude }}, radius: {{ z.radius }}, risk: {{ z.risk_level|tojson }}},
+{% endfor %}
+];
+
+let map, directionsService, directionsRenderer, userLat, userLng, destLat, destLng;
+const riskColors = {high: '#dc3545', medium: '#ffc107', low: '#28a745'};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function initMap() {
+  const el = document.getElementById('routeMap');
+  if (!el || typeof google === 'undefined' || !google.maps) return;
+
+  map = new google.maps.Map(el, {
+    center: {lat: 20.5937, lng: 78.9629},
+    zoom: 5,
+    mapTypeControl: false,
+    streetViewControl: false,
+  });
+
+  directionsService = new google.maps.DirectionsService();
+  directionsRenderer = new google.maps.DirectionsRenderer({map});
+  const infoWindow = new google.maps.InfoWindow();
+
+  jsonPlaces.forEach(p => {
+    if (!p.lat && !p.lng) return;
+    const marker = new google.maps.Marker({
+      position: {lat: p.lat, lng: p.lng},
+      map,
+      title: p.name,
+    });
+    marker.addListener('click', () => {
+      infoWindow.setContent(
+        `<div><b>${esc(p.name)}</b><br>${esc(p.category)}<br>Safety: ${esc(p.score)}%<br><a href="/places/${Number(p.id)}">View Details</a></div>`
+      );
+      infoWindow.open(map, marker);
+    });
+  });
+
+  dangerZones.forEach(z => {
+    const color = riskColors[z.risk] || '#dc3545';
+    const circle = new google.maps.Circle({
+      map,
+      center: {lat: z.lat, lng: z.lng},
+      radius: Number(z.radius) || 500,
+      strokeColor: color,
+      strokeOpacity: 0.85,
+      strokeWeight: 2,
+      fillColor: color,
+      fillOpacity: 0.25,
+    });
+    circle.addListener('click', () => {
+      infoWindow.setContent(`<div><strong>${esc(z.name)}</strong><br>Risk: ${esc(z.risk).toUpperCase()}</div>`);
+      infoWindow.setPosition({lat: z.lat, lng: z.lng});
+      infoWindow.open(map);
+    });
+  });
+
+  if (document.body.dataset.locationSharing === 'enabled' && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      userLat = pos.coords.latitude;
+      userLng = pos.coords.longitude;
+      const userPos = {lat: userLat, lng: userLng};
+      new google.maps.Marker({
+        position: userPos,
+        map,
+        title: 'You are here',
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 8,
+          fillColor: '#1E88E5',
+          fillOpacity: 1,
+          strokeColor: '#ffffff',
+          strokeWeight: 2.5,
+        },
+      });
+      map.setCenter(userPos);
+      map.setZoom(12);
+    });
+  }
+}
+
+function updateDest() {
+  const s = document.getElementById('destSelect');
+  if (!s.value) {
+    destLat = destLng = undefined;
+    return;
+  }
+  [destLat, destLng] = s.value.split(',').map(Number);
+}
+
+function calcRoute() {
+  if (destLat == null || destLng == null) {
+    showToast('Please select a destination.', 'warning');
+    return;
+  }
+  if (!directionsService || !directionsRenderer) {
+    showToast('Google Maps is not loaded yet.', 'warning');
+    return;
+  }
+  if (userLat == null || userLng == null) {
+    showToast('Allow location access to calculate directions from your current position.', 'warning');
+    return;
+  }
+  directionsService.route({
+    origin: {lat: userLat, lng: userLng},
+    destination: {lat: destLat, lng: destLng},
+    travelMode: google.maps.TravelMode.DRIVING,
+  }, (result, status) => {
+    if (status === 'OK') {
+      directionsRenderer.setDirections(result);
+    } else {
+      showToast('Could not calculate route: ' + status, 'danger');
+    }
+  });
+}
+
+function checkRoute() {
+  if (destLat == null || destLng == null) {
+    showToast('Please select a destination.', 'warning');
+    return;
+  }
+  fetch('/safe-route', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({dest_lat: destLat, dest_lng: destLng}),
+  }).then(r => r.json()).then(d => {
+    if (d.error) {
+      showToast(d.error, 'danger');
+      return;
+    }
+    const cls = d.score >= 70 ? 'success' : d.score >= 40 ? 'warning' : 'danger';
+    const dangers = (d.dangers || []).map(z => `<br><small>⚠️ ${esc(z.name)} (${esc(z.risk)})</small>`).join('');
+    document.getElementById('routeResult').innerHTML =
+      `<div class="alert alert-${cls} p-2 small"><strong>Safe Score: ${Number(d.score)}%</strong>${dangers || '<br><small>✅ Route clear of danger zones</small>'}</div>`;
+  }).catch(() => showToast('Safe route check failed.', 'danger'));
+}
+</script>
+{% if api_key %}
+<script async defer src="https://maps.googleapis.com/maps/api/js?key={{ api_key|urlencode }}&callback=initMap"></script>
+{% endif %}
+{% endblock %}

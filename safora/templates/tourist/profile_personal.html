@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Personal Information{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div><h1 class="page-title"><i class="bi bi-person-vcard text-primary me-2"></i>Personal Information</h1><p class="page-subtitle">Review your details. Select the pencil to make changes.</p></div>
+  <a href="{{ url_for('main.profile') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Profile</a>
+</div>
+<div class="row justify-content-center"><div class="col-12 col-xl-8">
+  <section class="account-panel personal-info-panel">
+    <div class="personal-info-heading">
+      <div>
+        <h2 class="account-section-title">Personal details</h2>
+        <p class="account-help mb-0">Your email and phone number are shown only on this page.</p>
+      </div>
+      <button class="btn btn-outline-primary personal-info-edit" type="button" id="editPersonalInfo"
+              aria-label="Edit personal information" aria-controls="personalInfoForm" aria-expanded="false"
+              title="Edit personal information">
+        <i class="bi bi-pencil" aria-hidden="true"></i>
+      </button>
+    </div>
+    <dl class="personal-info-summary" id="personalInfoSummary">
+      <div class="personal-info-row"><dt>Full name</dt><dd>{{ current_user.name }}</dd></div>
+      <div class="personal-info-row"><dt>Email address</dt><dd>{{ current_user.email }}</dd></div>
+      <div class="personal-info-row"><dt>Phone number</dt><dd>{{ current_user.phone or 'Not provided' }}</dd></div>
+    </dl>
+    <form method="post" action="{{ url_for('main.profile_personal') }}" id="personalInfoForm" hidden>
+      <div class="mb-3">
+        <label class="form-label" for="profileName">Full name</label>
+        <input class="form-control" id="profileName" name="name" value="{{ current_user.name }}" maxlength="100" autocomplete="name" required data-editable>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="profileEmail">Email address</label>
+        <input class="form-control" id="profileEmail" type="email" name="email" value="{{ current_user.email }}" maxlength="120" autocomplete="email" required data-editable>
+        <div class="form-text">Changing your email requires your current password.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="profilePhone">Phone number</label>
+        <input class="form-control" id="profilePhone" type="tel" name="phone" value="{{ current_user.phone or '' }}" maxlength="20" autocomplete="tel" data-editable>
+        <div class="form-text">Use 7 to 15 digits; spaces, parentheses, hyphens and a leading + are allowed.</div>
+      </div>
+      <div class="mb-4">
+        <label class="form-label" for="currentPassword">Current password <span class="text-muted fw-normal">(required only to change email)</span></label>
+        <input class="form-control" id="currentPassword" type="password" name="current_password" autocomplete="current-password">
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-check2-circle me-1"></i>Save information</button>
+        <button class="btn btn-outline-secondary" type="button" id="cancelPersonalInfo">Cancel</button>
+      </div>
+    </form>
+  </section>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const editButton = document.getElementById('editPersonalInfo');
+  const summary = document.getElementById('personalInfoSummary');
+  const form = document.getElementById('personalInfoForm');
+  const cancelButton = document.getElementById('cancelPersonalInfo');
+  if (!editButton || !summary || !form || !cancelButton) return;
+
+  const inputs = [...form.querySelectorAll('[data-editable]')];
+  const originalValues = inputs.map(input => input.value);
+  const setEditing = editing => {
+    summary.hidden = editing;
+    form.hidden = !editing;
+    editButton.hidden = editing;
+    editButton.setAttribute('aria-expanded', String(editing));
+    if (editing) inputs[0].focus();
+  };
+
+  editButton.addEventListener('click', () => setEditing(true));
+  cancelButton.addEventListener('click', () => {
+    inputs.forEach((input, index) => { input.value = originalValues[index]; });
+    document.getElementById('currentPassword').value = '';
+    setEditing(false);
+  });
+})();
+</script>
+{% endblock %}

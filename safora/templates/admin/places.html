@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Tourist Places{% endblock %}
+{% block content %}
+<div class="page-header fade-in-up">
+  <div>
+    <h1 class="page-title"><i class="bi bi-geo-alt-fill text-primary me-2"></i>Tourist Places</h1>
+    <p class="page-subtitle">{{ places|length }} places in database</p>
+  </div>
+  <a href="{{ url_for('main.admin_add_place') }}" class="btn btn-primary">
+    <i class="bi bi-plus-circle me-1"></i> Add Place
+  </a>
+</div>
+<div class="card fade-in-up">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr><th>Place</th><th>Category</th><th>Location</th><th>Safety</th><th>Reviews</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for p in places %}
+          <tr>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <img src="{{ url_for('main.uploaded_file', filename=p.image) if p.image and p.image != 'place_default.jpg' else url_for('static', filename='images/safora.png') }}"
+                     style="width:44px;height:44px;border-radius:10px;object-fit:cover;"
+                     onerror="this.src='{{ url_for('static', filename='images/safora.png') }}'" alt="">
+                <div>
+                  <div class="fw-semibold small">{{ p.name }}</div>
+                  <div class="text-muted" style="font-size:0.72rem;">{{ p.address[:40] if p.address else '' }}</div>
+                </div>
+              </div>
+            </td>
+            <td><span class="badge bg-primary">{{ p.category }}</span></td>
+            <td class="small text-muted">
+              {% if p.latitude %}{{ '%.4f'|format(p.latitude) }}, {{ '%.4f'|format(p.longitude) }}{% else %}N/A{% endif %}
+            </td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <div class="progress flex-grow-1" style="height:6px;width:60px;">
+                  <div class="progress-bar {{ 'bg-success' if p.safety_score >= 70 else 'bg-warning' if p.safety_score >= 40 else 'bg-danger' }}"
+                       style="width:{{ p.safety_score }}%"></div>
+                </div>
+                <span class="small fw-semibold">{{ p.safety_score|int }}%</span>
+              </div>
+            </td>
+            <td class="small">
+              <div class="star-rating small">
+                {% for i in range(5) %}<i class="bi bi-star{% if i < p.avg_rating()|int %}-fill{% endif %}"></i>{% endfor %}
+              </div>
+              <span class="text-muted small">{{ p.reviews|length }} reviews</span>
+            </td>
+            <td>
+              <div class="d-flex gap-1">
+                <a href="{{ url_for('main.admin_edit_place', pid=p.id) }}" class="btn btn-outline-primary btn-sm">
+                  <i class="bi bi-pencil"></i>
+                </a>
+                <form method="POST" action="{{ url_for('main.admin_delete_place', pid=p.id) }}" class="d-inline">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"
+                          onclick="return confirm('Delete this place?')">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

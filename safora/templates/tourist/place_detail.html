@@ -1,0 +1,264 @@
+{% extends "base.html" %}
+{% block title %}{{ place.name }}{% endblock %}
+{% block head %}
+<style>
+#routeMap { height: 400px; }
+.info-chip { display:inline-flex;align-items:center;gap:6px;background:#f3f4f6;border-radius:99px;padding:6px 14px;font-size:0.85rem; }
+</style>
+{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('main.places') }}">Places</a></li>
+    <li class="breadcrumb-item active">{{ place.name }}</li>
+  </ol>
+</nav>
+
+<div class="row g-4">
+  <!-- Main Info -->
+  <div class="col-12 col-lg-8">
+    <div class="card fade-in-up mb-4">
+      <div class="position-relative" style="height:320px;overflow:hidden;border-radius:16px 16px 0 0;">
+        <img src="{{ url_for('main.uploaded_file', filename=place.image) if place.image and place.image != 'place_default.jpg' else url_for('static', filename='images/safora.png') }}"
+             class="w-100 h-100" style="object-fit:cover;" alt="{{ place.name }}"
+             onerror="this.src='{{ url_for('static', filename='images/safora.png') }}'">
+        <div style="position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,0.7));">
+          <div style="position:absolute;bottom:20px;left:20px;right:20px;">
+            <span class="badge bg-primary me-2">{{ place.category }}</span>
+            <h2 class="text-white fw-bold mb-1">{{ place.name }}</h2>
+            <div class="text-white-50 small"><i class="bi bi-geo-alt me-1"></i>{{ place.address }}</div>
+          </div>
+        </div>
+        <div style="position:absolute;top:16px;right:16px;display:flex;gap:8px;">
+          <button class="btn btn-light btn-sm rounded-circle" onclick="toggleFav({{ place.id }}, this)" title="Favourite">
+            <i class="bi bi-heart{% if is_fav %}-fill text-danger{% endif %}"></i>
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <span class="info-chip"><i class="bi bi-shield-check text-success"></i> Safety: {{ place.safety_score|int }}%</span>
+          <span class="info-chip"><i class="bi bi-ticket-perforated text-primary"></i> {{ place.entry_fee or 'Free' }}</span>
+          <span class="info-chip"><i class="bi bi-clock text-warning"></i> {{ place.timing or 'Check locally' }}</span>
+          {% if place.contact %}<span class="info-chip"><i class="bi bi-telephone text-info"></i> {{ place.contact }}</span>{% endif %}
+        </div>
+        <p class="text-muted">{{ place.description }}</p>
+        <div class="d-flex gap-2 mt-3">
+          <button class="btn btn-primary" onclick="getDirections()">
+            <i class="bi bi-navigation-fill me-1"></i> Get Directions
+          </button>
+          <button class="btn btn-outline-success" onclick="checkSafeRoute()">
+            <i class="bi bi-shield-check me-1"></i> Check Safe Route
+          </button>
+          <a href="{{ url_for('main.map_view') }}" class="btn btn-outline-primary">
+            <i class="bi bi-map me-1"></i> Open Map
+          </a>
+        </div>
+        <div id="routeInfo" class="mt-3"></div>
+      </div>
+    </div>
+
+    <!-- Route Map -->
+    <div class="card fade-in-up mb-4">
+      <div class="card-header fw-semibold"><i class="bi bi-map text-primary me-2"></i>Location Map</div>
+      <div id="routeMap"></div>
+    </div>
+
+    <!-- Reviews -->
+    <div class="card fade-in-up">
+      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-chat-square-text text-primary me-2"></i>Reviews ({{ reviews|length }})</span>
+        <div class="star-rating">
+          {% for i in range(5) %}<i class="bi bi-star{% if i < place.avg_rating()|int %}-fill{% endif %}"></i>{% endfor %}
+          <span class="text-muted ms-1 small">{{ place.avg_rating() }}/5</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <!-- Add/Edit Review -->
+        <div class="p-3 rounded-3 mb-4" style="background:#222a33;border:1px solid #2b343e;">
+          <h6 class="fw-semibold mb-3">{{ 'Edit Your Review' if user_review else 'Write a Review' }}</h6>
+          <form method="POST" action="{{ url_for('main.add_review', place_id=place.id) }}">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Your Rating</label>
+              <div class="star-select">
+                {% for i in range(5, 0, -1) %}
+                <input type="radio" id="star{{ i }}" name="rating" value="{{ i }}"
+                       {% if user_review and user_review.rating == i %}checked{% elif i == 5 and not user_review %}checked{% endif %}>
+                <label for="star{{ i }}">&#9733;</label>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="mb-3">
+              <textarea class="form-control" name="comment" rows="3" placeholder="Share your experience...">{{ user_review.comment if user_review else '' }}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">
+              <i class="bi bi-send me-1"></i>{{ 'Update Review' if user_review else 'Submit Review' }}
+            </button>
+            {% if user_review %}
+            <form method="POST" action="{{ url_for('main.delete_review', review_id=user_review.id) }}" class="d-inline ms-2">
+              <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Delete review?')">
+                <i class="bi bi-trash me-1"></i>Delete
+              </button>
+            </form>
+            {% endif %}
+          </form>
+        </div>
+        <!-- Reviews list -->
+        {% for rev in reviews %}
+        <div class="d-flex gap-3 mb-3 pb-3 border-bottom">
+          <div class="user-avatar flex-shrink-0">{{ rev.user.name[0].upper() }}</div>
+          <div class="flex-grow-1">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <span class="fw-semibold small">{{ rev.user.name }}</span>
+              <div class="star-rating" style="font-size:0.8rem;">
+                {% for i in range(5) %}<i class="bi bi-star{% if i < rev.rating %}-fill{% endif %}"></i>{% endfor %}
+              </div>
+              <span class="text-muted ms-auto" style="font-size:0.75rem;">{{ rev.created_at.strftime('%d %b %Y') }}</span>
+            </div>
+            <p class="small text-muted mb-0">{{ rev.comment or 'No comment.' }}</p>
+          </div>
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-3 small">Be the first to review this place!</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="col-12 col-lg-4">
+    <div class="card fade-in-up mb-3">
+      <div class="card-body text-center">
+        {% set score = place.safety_score|int %}
+        <div class="safety-ring mx-auto mb-3 {{ 'score-high' if score >= 70 else 'score-medium' if score >= 40 else 'score-low' }}">
+          <span class="fs-4 fw-bold">{{ score }}%</span>
+          <span style="font-size:0.65rem;font-weight:600;">SAFE</span>
+        </div>
+        <div class="fw-semibold">Safety Score</div>
+        <div class="badge {{ 'bg-success' if score >= 70 else 'bg-warning' if score >= 40 else 'bg-danger' }} mt-1">
+          {{ 'Safe to Visit' if score >= 70 else 'Moderate Risk' if score >= 40 else 'High Risk' }}
+        </div>
+      </div>
+    </div>
+
+    <div class="card fade-in-up mb-3">
+      <div class="card-header fw-semibold small"><i class="bi bi-info-circle me-2 text-primary"></i>Quick Info</div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between small">
+            <span class="text-muted"><i class="bi bi-tag me-2"></i>Category</span>
+            <span class="fw-semibold">{{ place.category }}</span>
+          </li>
+          <li class="list-group-item d-flex justify-content-between small">
+            <span class="text-muted"><i class="bi bi-ticket me-2"></i>Entry Fee</span>
+            <span class="fw-semibold">{{ place.entry_fee or 'Free' }}</span>
+          </li>
+          <li class="list-group-item d-flex justify-content-between small">
+            <span class="text-muted"><i class="bi bi-clock me-2"></i>Timings</span>
+            <span class="fw-semibold">{{ place.timing or 'N/A' }}</span>
+          </li>
+          <li class="list-group-item d-flex justify-content-between small">
+            <span class="text-muted"><i class="bi bi-chat me-2"></i>Reviews</span>
+            <span class="fw-semibold">{{ reviews|length }}</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card fade-in-up">
+      <div class="card-header fw-semibold small"><i class="bi bi-telephone-fill me-2 text-success"></i>Emergency Numbers</div>
+      <div class="card-body p-0">
+        <ul class="list-group list-group-flush">
+          {% for num, label, icon in [('100','Police','shield-fill'),('101','Fire','fire'),('102','Ambulance','heart-pulse-fill'),('1363','Tourist Helpline','geo-alt-fill')] %}
+          <li class="list-group-item d-flex align-items-center gap-3 py-2">
+            <div class="stat-icon" style="width:32px;height:32px;border-radius:8px;background:#f0f7ff;font-size:0.85rem;">
+              <i class="bi bi-{{ icon }} text-primary"></i>
+            </div>
+            <div class="flex-grow-1 small">
+              <div class="fw-semibold">{{ label }}</div>
+            </div>
+            <a href="tel:{{ num }}" class="btn btn-success btn-sm">{{ num }}</a>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const placeLat = {{ place.latitude or 28.6139 }};
+const placeLng = {{ place.longitude or 77.2090 }};
+let map, directionsService, directionsRenderer;
+
+function initMap() {
+  map = new google.maps.Map(document.getElementById('routeMap'), {
+    center: { lat: placeLat, lng: placeLng }, zoom: 14,
+    mapTypeControl: false, fullscreenControl: false,
+    styles: [{featureType:'poi',elementType:'labels',stylers:[{visibility:'off'}]}]
+  });
+  new google.maps.Marker({
+    position: { lat: placeLat, lng: placeLng }, map,
+    title: '{{ place.name }}',
+    animation: google.maps.Animation.DROP
+  });
+  directionsService = new google.maps.DirectionsService();
+  directionsRenderer = new google.maps.DirectionsRenderer({ suppressMarkers: false });
+  directionsRenderer.setMap(map);
+}
+
+function getDirections() {
+  if (document.body.dataset.locationSharing !== 'enabled') { showToast('Enable location sharing in Profile settings to use your current position.', 'warning'); return; }
+  if (!navigator.geolocation) { showToast('Geolocation not supported', 'warning'); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const dest   = { lat: placeLat, lng: placeLng };
+    directionsService.route({
+      origin, destination: dest,
+      travelMode: google.maps.TravelMode.DRIVING
+    }, (result, status) => {
+      if (status === 'OK') {
+        directionsRenderer.setDirections(result);
+        const leg = result.routes[0].legs[0];
+        document.getElementById('routeInfo').innerHTML =
+          `<div class="alert alert-info d-flex gap-3 align-items-center">
+            <i class="bi bi-navigation-fill fs-4"></i>
+            <div>
+              <strong>Distance:</strong> ${leg.distance.text} &nbsp;|&nbsp;
+              <strong>ETA:</strong> ${leg.duration.text}
+            </div>
+          </div>`;
+      } else {
+        showToast('Could not calculate route: ' + status, 'warning');
+      }
+    });
+  }, () => showToast('Location access denied.', 'warning'));
+}
+
+function checkSafeRoute() {
+  if (document.body.dataset.locationSharing !== 'enabled') { showToast('Enable location sharing in Profile settings to check this route.', 'warning'); return; }
+  if (!navigator.geolocation) { showToast('Geolocation not supported', 'warning'); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    fetch('/safe-route', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ dest_lat: placeLat, dest_lng: placeLng })
+    }).then(r => r.json()).then(d => {
+      const cls = d.score >= 70 ? 'success' : d.score >= 40 ? 'warning' : 'danger';
+      let dangers = d.dangers.map(z => `<span class="badge bg-${z.risk==='high'?'danger':z.risk==='medium'?'warning':'info'} me-1">${z.name}</span>`).join('');
+      document.getElementById('routeInfo').innerHTML =
+        `<div class="alert alert-${cls}">
+          <strong>Safe Route Score: ${d.score}%</strong><br>
+          ${d.dangers.length > 0 ? '<small>⚠️ Nearby danger zones: ' + dangers + '</small>' : '<small>✅ Route appears safe!</small>'}
+        </div>`;
+    });
+  });
+}
+
+if (typeof google === 'undefined') {
+  const script = document.createElement('script');
+  script.src = `https://maps.googleapis.com/maps/api/js?key={{ api_key }}&callback=initMap`;
+  script.async = true;
+  document.head.appendChild(script);
+} else { initMap(); }
+</script>
+{% endblock %}

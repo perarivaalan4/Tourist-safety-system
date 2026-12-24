@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<style>
+.adm-wrap { display: flex; flex-direction: column; gap: 22px; }
+.adm-hero {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 16px;
+  padding: 26px 28px;
+  border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background:
+    radial-gradient(circle at 88% 18%, rgba(40,121,232,.2), transparent 42%),
+    radial-gradient(circle at 12% 95%, rgba(239,68,68,.08), transparent 40%),
+    var(--bg-panel);
+}
+.adm-hero h1 { font-size: clamp(1.45rem, 2.5vw, 1.9rem); font-weight: 750; letter-spacing: -.02em; margin: 0 0 4px; }
+.adm-hero p { margin: 0; color: var(--text-muted); font-size: .94rem; }
+
+.adm-kpi {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 18px 20px;
+  height: 100%;
+  transition: border-color .16s ease, transform .16s ease;
+}
+.adm-kpi:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.adm-kpi-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.adm-kpi-label { font-size: .8rem; color: var(--text-muted); font-weight: 500; }
+.adm-kpi-dot {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center; font-size: 1rem;
+}
+.adm-kpi-dot.blue { background: rgba(40,121,232,.16); color: #7ab8ff; }
+.adm-kpi-dot.green { background: rgba(98,217,139,.14); color: #62d98b; }
+.adm-kpi-dot.purple { background: rgba(168,85,247,.16); color: #c084fc; }
+.adm-kpi-dot.amber { background: rgba(251,191,36,.14); color: #fcd34d; }
+.adm-kpi-dot.red { background: rgba(239,68,68,.16); color: #f87171; }
+.adm-kpi-dot.cyan { background: rgba(56,189,248,.16); color: #7dd3fc; }
+.adm-kpi-value { font-size: 1.75rem; font-weight: 750; line-height: 1.1; color: var(--text-primary); }
+
+.adm-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.adm-action {
+  display: flex; align-items: center; gap: 13px;
+  padding: 14px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 15px;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.adm-action:hover { color: #fff; background: var(--bg-hover); border-color: var(--border-strong); transform: translateY(-2px); }
+.adm-action-icon {
+  width: 40px; height: 40px; border-radius: 11px;
+  background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+  display: grid; place-items: center; font-size: 1.1rem; flex-shrink: 0;
+}
+.adm-live-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: #ef4444;
+  box-shadow: 0 0 0 4px rgba(239,68,68,.22); display: inline-block;
+}
+</style>
+
+<div class="adm-wrap">
+  <!-- Command Header -->
+  <section class="adm-hero fade-in-up">
+    <div>
+      <h1>Operations Dashboard</h1>
+      <p>Monitor tourist safety, active SOS alerts, incidents, and danger zones.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('main.admin_live_map') }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-map me-1"></i>Live Map
+      </a>
+      <a href="{{ url_for('main.admin_reports') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-file-earmark-pdf me-1"></i>Reports
+      </a>
+    </div>
+  </section>
+
+  <!-- KPI Grid -->
+  <section class="row g-3 fade-in-up">
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="adm-kpi">
+        <div class="adm-kpi-top">
+          <span class="adm-kpi-label">Tourists</span>
+          <span class="adm-kpi-dot blue"><i class="bi bi-people-fill"></i></span>
+        </div>
+        <div class="adm-kpi-value">{{ total_tourists }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="adm-kpi">
+        <div class="adm-kpi-top">
+          <span class="adm-kpi-label">Active</span>
+          <span class="adm-kpi-dot green"><i class="bi bi-person-check-fill"></i></span>
+        </div>
+        <div class="adm-kpi-value">{{ active_tourists }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="adm-kpi">
+        <div class="adm-kpi-top">
+          <span class="adm-kpi-label">Places</span>
+          <span class="adm-kpi-dot purple"><i class="bi bi-geo-alt-fill"></i></span>
+        </div>
+        <div class="adm-kpi-value">{{ total_places }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="adm-kpi">
+        <div class="adm-kpi-top">
+          <span class="adm-kpi-label">Incidents</span>
+          <span class="adm-kpi-dot amber"><i class="bi bi-exclamation-triangle-fill"></i></span>
+        </div>
+        <div class="adm-kpi-value">{{ total_incidents }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="adm-kpi">
+        <div class="adm-kpi-top">
+          <span class="adm-kpi-label">Active SOS</span>
+          <span class="adm-kpi-dot red"><i class="bi bi-alarm-fill"></i></span>
+        </div>
+        <div class="adm-kpi-value" style="color:{% if active_sos %}#f87171{% else %}var(--text-primary){% endif %};">{{ active_sos }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="adm-kpi">
+        <div class="adm-kpi-top">
+          <span class="adm-kpi-label">Pending</span>
+          <span class="adm-kpi-dot cyan"><i class="bi bi-hourglass-split"></i></span>
+        </div>
+        <div class="adm-kpi-value">{{ pending_incidents }}</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Active SOS & Recent Incidents -->
+  <section class="row g-4 fade-in-up">
+    <div class="col-12 col-lg-6">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <span class="d-flex align-items-center gap-2 fw-semibold">
+            <span class="adm-live-dot"></span>Active SOS Alerts
+          </span>
+          <a href="{{ url_for('main.admin_sos') }}" class="btn btn-sm btn-outline-secondary">View all</a>
+        </div>
+        <div class="card-body p-0">
+          {% if recent_sos %}
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead><tr><th>Tourist</th><th>Time</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {% for s in recent_sos %}
+                <tr id="sos-row-{{ s.id }}" class="sos-row-active">
+                  <td>
+                    <div class="fw-semibold small">{{ s.user.name if s.user else 'Deleted User' }}</div>
+                    <div class="text-muted" style="font-size:.75rem;">{{ s.user.email if s.user else '' }}</div>
+                  </td>
+                  <td class="small text-muted">{{ s.created_at.strftime('%d %b, %H:%M') if s.created_at else '—' }}</td>
+                  <td class="sos-status">
+                    <span class="badge rounded-pill status-{{ s.status }}">{{ s.status|capitalize }}</span>
+                  </td>
+                  <td class="text-nowrap">
+                    {% if s.status == 'active' %}
+                    <button class="btn btn-success btn-sm resolve-btn" onclick="resolveSOSAdmin({{ s.id }})">Resolve</button>
+                    {% endif %}
+                    {% if s.latitude is not none and s.longitude is not none %}
+                    <a href="https://maps.google.com/?q={{ s.latitude }},{{ s.longitude }}" target="_blank" rel="noopener"
+                       class="btn btn-outline-secondary btn-sm ms-1" title="Open in Google Maps">
+                      <i class="bi bi-geo-alt"></i>
+                    </a>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="text-center py-5 text-muted small">
+            <i class="bi bi-check-circle-fill text-success fs-2 d-block mb-2"></i>
+            No active SOS alerts. All clear.
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <span class="fw-semibold">Recent Incidents</span>
+          <a href="{{ url_for('main.admin_incidents') }}" class="btn btn-sm btn-outline-secondary">View all</a>
+        </div>
+        <div class="card-body p-0">
+          {% if recent_incidents %}
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead><tr><th>Tourist</th><th>Type</th><th>Status</th><th>Date</th></tr></thead>
+              <tbody>
+                {% for inc in recent_incidents %}
+                <tr>
+                  <td class="small fw-semibold">{{ inc.user.name if inc.user else 'Deleted User' }}</td>
+                  <td class="small text-secondary">{{ inc.incident_type or 'General' }}</td>
+                  <td><span class="badge rounded-pill status-{{ inc.status }}">{{ inc.status|capitalize }}</span></td>
+                  <td class="small text-muted">{{ inc.created_at.strftime('%d %b') if inc.created_at else '—' }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="text-center py-5 text-muted small">
+            <i class="bi bi-clipboard-check fs-2 d-block mb-2"></i>
+            No incidents reported recently.
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick Actions -->
+  <section class="fade-in-up">
+    <div class="fw-semibold small text-muted text-uppercase mb-2" style="letter-spacing:.06em;">Quick actions</div>
+    <div class="adm-actions">
+      {% for href, icon, accent, title, sub in [
+        (url_for('main.admin_add_place'),'geo-alt-fill','#7ab8ff','Add Place','Create a tourist entry'),
+        (url_for('main.admin_add_danger_zone'),'exclamation-octagon-fill','#f87171','Add Danger Zone','Define a risk radius'),
+        (url_for('main.admin_live_map'),'map-fill','#62d98b','Live Map','Track active tourists'),
+        (url_for('main.admin_analytics'),'bar-chart-fill','#7dd3fc','Analytics','Trends & incident stats'),
+        (url_for('main.report_incidents_pdf'),'file-earmark-pdf-fill','#fca5a5','Incidents PDF','Export printable report'),
+        (url_for('main.report_tourists_csv'),'file-earmark-spreadsheet-fill','#86efac','Tourists CSV','Download directory')
+      ] %}
+      <a href="{{ href }}" class="adm-action">
+        <span class="adm-action-icon" style="color:{{ accent }};"><i class="bi bi-{{ icon }}"></i></span>
+        <span class="min-w-0">
+          <span class="d-block small fw-semibold">{{ title }}</span>
+          <span class="d-block text-muted" style="font-size:.75rem;">{{ sub }}</span>
+        </span>
+        <i class="bi bi-chevron-right ms-auto text-muted"></i>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

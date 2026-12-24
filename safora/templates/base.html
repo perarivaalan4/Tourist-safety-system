@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0d1116">
+<title>{% block title %}SAFORA — Tourist Safety{% endblock %} | SAFORA India</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='images/safora.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=sidebar-close-20261221">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/account.css') }}">
+{% if current_user.is_authenticated and current_user.role == 'admin' %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}?v=admin-theme-20261221">
+{% endif %}
+<meta name="csrf-token" content="{{ csrf_token() }}">
+{% block head %}{% endblock %}
+</head>
+{% set accessibility = current_user.accessibility_preferences if current_user.is_authenticated else {} %}
+<body class="text-size-{{ accessibility.get('text_size', 'normal') }}{% if accessibility.get('high_contrast') %} high-contrast{% endif %}"
+      data-role="{{ current_user.role if current_user.is_authenticated else '' }}"
+      data-location-sharing="{{ 'enabled' if current_user.is_authenticated and current_user.location_sharing_enabled else 'disabled' }}">
+
+{% if current_user.is_authenticated %}
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<!-- Sidebar -->
+<aside class="sidebar" id="sidebar">
+  <a href="{{ url_for('main.index') }}" class="sidebar-brand" aria-label="SAFORA home">
+    <i class="bi bi-shield-check-fill text-primary fs-4"></i>
+    <span class="sidebar-brand-name ms-2 fw-bold">SAFORA</span>
+    <span class="sidebar-brand-badge badge rounded-pill ms-auto" style="font-size:10px;background:rgba(40,121,232,.18);color:#8cc2ff;border:1px solid rgba(40,121,232,.35);">INDIA</span>
+  </a>
+  <div class="sidebar-user">
+    <div class="user-avatar">
+      {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}
+      <img src="{{ url_for('main.uploaded_file', filename=current_user.profile_pic) }}" alt=""
+           onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+      <span hidden>{{ current_user.name[0].upper() }}</span>
+      {% else %}
+      {{ current_user.name[0].upper() }}
+      {% endif %}
+    </div>
+    <div class="min-w-0">
+      <div class="fw-semibold text-white small text-truncate">{{ current_user.name }}</div>
+      <div class="text-muted" style="font-size:11px">{{ current_user.role|capitalize }} Account</div>
+    </div>
+  </div>
+  <nav class="sidebar-nav" id="sidebar-nav" aria-label="Main navigation">
+    {% if current_user.role == 'admin' %}
+    <a href="{{ url_for('main.admin_dashboard') }}" title="Dashboard" class="nav-item {% if request.endpoint=='main.admin_dashboard' %}active{% endif %}">
+      <i class="bi bi-speedometer2"></i><span class="sidebar-label">Dashboard</span>
+    </a>
+    <a href="{{ url_for('main.admin_tourists') }}" title="Tourists" class="nav-item {% if 'tourist' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-people"></i><span class="sidebar-label">Tourists</span>
+    </a>
+    <a href="{{ url_for('main.admin_places') }}" title="Tourist Places" class="nav-item {% if 'places' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-geo-alt"></i><span class="sidebar-label">Tourist Places</span>
+    </a>
+    <a href="{{ url_for('main.admin_incidents') }}" title="Incidents" class="nav-item {% if 'incidents' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-exclamation-triangle"></i><span class="sidebar-label">Incidents</span>
+    </a>
+    <a href="{{ url_for('main.admin_sos') }}" title="SOS Alerts" class="nav-item {% if 'sos' in request.endpoint and 'admin' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-alarm-fill text-danger"></i><span class="sidebar-label">SOS Alerts</span>
+    </a>
+    <a href="{{ url_for('main.admin_danger_zones') }}" title="Danger Zones" class="nav-item {% if 'danger' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-exclamation-octagon"></i><span class="sidebar-label">Danger Zones</span>
+    </a>
+    <a href="{{ url_for('main.admin_live_map') }}" title="Live Map" class="nav-item {% if 'live_map' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-map"></i><span class="sidebar-label">Live Map</span>
+    </a>
+    <a href="{{ url_for('main.admin_analytics') }}" title="Analytics" class="nav-item {% if 'analytics' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-bar-chart-line"></i><span class="sidebar-label">Analytics</span>
+    </a>
+    <a href="{{ url_for('main.admin_reports') }}" title="Reports" class="nav-item {% if 'reports' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-file-earmark-pdf"></i><span class="sidebar-label">Reports</span>
+    </a>
+    {% else %}
+    <a href="{{ url_for('main.tourist_dashboard') }}" title="Dashboard" class="nav-item {% if request.endpoint=='main.tourist_dashboard' %}active{% endif %}">
+      <i class="bi bi-house"></i><span class="sidebar-label">Dashboard</span>
+    </a>
+    <a href="{{ url_for('main.places') }}" title="Explore Places" class="nav-item {% if request.endpoint in ['main.places','main.place_detail','main.discover_destination'] %}active{% endif %}">
+      <i class="bi bi-compass"></i><span class="sidebar-label">Explore Places</span>
+    </a>
+    <a href="{{ url_for('main.nearby_services') }}" title="Nearby & Safety" class="nav-item {% if request.endpoint in ['main.nearby_services', 'main.nearby_places', 'main.map_view'] %}active{% endif %}">
+      <i class="bi bi-hospital"></i><span class="sidebar-label">Nearby & Safety</span>
+    </a>
+    <a href="{{ url_for('main.sos') }}" title="SOS Alert" class="nav-item {% if request.endpoint=='main.sos' %}active{% endif %}">
+      <i class="bi bi-alarm-fill text-danger"></i><span class="sidebar-label">SOS Alert</span>
+    </a>
+    <a href="{{ url_for('main.report_incident') }}" title="Report Incident" class="nav-item {% if 'incident' in request.endpoint %}active{% endif %}">
+      <i class="bi bi-exclamation-triangle"></i><span class="sidebar-label">Report Incident</span>
+    </a>
+    <a href="{{ url_for('main.favourites') }}" title="Favourites" class="nav-item {% if request.endpoint=='main.favourites' %}active{% endif %}">
+      <i class="bi bi-heart"></i><span class="sidebar-label">Favourites</span>
+    </a>
+    <a href="{{ url_for('main.travel_history') }}" title="Travel History" class="nav-item {% if request.endpoint=='main.travel_history' %}active{% endif %}">
+      <i class="bi bi-clock-history"></i><span class="sidebar-label">Travel History</span>
+    </a>
+    <a href="{{ url_for('main.notifications') }}" title="Notifications" class="nav-item {% if request.endpoint=='main.notifications' %}active{% endif %}">
+      <i class="bi bi-bell"></i><span class="sidebar-label">Notifications</span>
+      {% if unread_count > 0 %}<span class="badge bg-danger rounded-pill ms-auto">{{ unread_count }}</span>{% endif %}
+    </a>
+    <a href="{{ url_for('main.profile') }}" title="Profile" class="nav-item {% if request.endpoint=='main.profile' %}active{% endif %}">
+      <i class="bi bi-person-circle"></i><span class="sidebar-label">Profile</span>
+    </a>
+    {% endif %}
+  </nav>
+  <div class="sidebar-footer">
+    <form action="{{ url_for('main.logout') }}" method="post" class="m-0">
+      <button type="submit" class="nav-item text-danger border-0 bg-transparent w-100 text-start">
+        <i class="bi bi-box-arrow-left"></i><span class="sidebar-label">Logout</span>
+      </button>
+    </form>
+  </div>
+</aside>
+
+<!-- Main Content -->
+<div class="main-content" id="main-content">
+  <!-- Top Navbar -->
+  <header class="top-navbar">
+    <button class="btn sidebar-toggle" id="sidebarToggle" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="true" title="Toggle navigation">
+      <i class="bi bi-list fs-5" aria-hidden="true"></i><span class="sidebar-toggle-label">Menu</span>
+    </button>
+    <div class="d-flex align-items-center gap-3 ms-auto">
+      {% if current_user.role == 'tourist' %}
+      <button class="btn btn-sm sos-btn pulse-btn" onclick="quickSOS()">
+        <i class="bi bi-alarm-fill me-1"></i> SOS
+      </button>
+      {% endif %}
+      <a href="{% if current_user.role=='admin' %}{{ url_for('main.admin_dashboard') }}{% else %}{{ url_for('main.notifications') }}{% endif %}" class="nav-icon position-relative" aria-label="Notifications">
+        <i class="bi bi-bell"></i>
+        {% if unread_count > 0 %}
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:9px">{{ unread_count }}</span>
+        {% endif %}
+      </a>
+      <a href="{{ url_for('main.profile') }}" class="user-chip text-decoration-none" aria-label="View your profile">
+        <div class="user-chip-avatar">
+          {% if current_user.profile_pic and current_user.profile_pic != 'default.png' %}
+          <img src="{{ url_for('main.uploaded_file', filename=current_user.profile_pic) }}" alt=""
+               onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+          <span hidden>{{ current_user.name[0].upper() }}</span>
+          {% else %}
+          {{ current_user.name[0].upper() }}
+          {% endif %}
+        </div>
+        <span class="d-none d-md-inline">{{ current_user.name }}</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="page-content">
+    <!-- Flash messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+        <div class="alert alert-{{ cat }} alert-dismissible fade show shadow-sm" role="alert">
+          <i class="bi bi-{% if cat=='success' %}check-circle{% elif cat=='danger' %}x-circle{% elif cat=='warning' %}exclamation-triangle{% else %}info-circle{% endif %} me-2"></i>
+          {{ msg }}
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+{% else %}
+{% block public_content %}{% endblock %}
+{% endif %}
+
+<!-- Geo Fence Warning Modal -->
+<div class="modal fade" id="geoFenceModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-danger">
+      <div class="modal-header bg-danger text-white border-0">
+        <h5 class="modal-title"><i class="bi bi-exclamation-octagon me-2"></i>Danger Zone Alert!</h5>
+      </div>
+      <div class="modal-body text-center py-4" id="geoFenceBody">
+        <i class="bi bi-exclamation-triangle-fill text-danger fs-1 mb-3 d-block"></i>
+        <h4 class="text-danger">WARNING!</h4>
+        <p class="lead">You are entering a restricted / danger area.</p>
+        <div id="geoFenceDetails"></div>
+      </div>
+      <div class="modal-footer justify-content-center border-0">
+        <button class="btn btn-danger" data-bs-dismiss="modal">I Understand — Proceed Carefully</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script>
+// Add session CSRF tokens to normal forms and same-origin fetch requests.
+(() => {
+  const token = document.querySelector('meta[name="csrf-token"]')?.content;
+  if (!token) return;
+  document.querySelectorAll('form').forEach(form => {
+    if ((form.method || 'get').toLowerCase() === 'post' && !form.querySelector('input[name="csrf_token"]')) {
+      const input = document.createElement('input'); input.type = 'hidden'; input.name = 'csrf_token'; input.value = token; form.appendChild(input);
+    }
+  });
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (resource, options = {}) => {
+    const url = typeof resource === 'string' ? resource : resource.url;
+    const method = (options.method || (resource instanceof Request ? resource.method : 'GET')).toUpperCase();
+    if (['POST','PUT','PATCH','DELETE'].includes(method) && url.startsWith('/') && !url.startsWith('//')) {
+      const headers = new Headers(options.headers || (resource instanceof Request ? resource.headers : {}));
+      headers.set('X-CSRFToken', token);
+      options = {...options, headers, credentials: options.credentials || 'same-origin'};
+    }
+    return originalFetch(resource, options);
+  };
+})();
+</script>
+<script src="{{ url_for('static', filename='js/main.js') }}?v=sidebar-close-20261221"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
