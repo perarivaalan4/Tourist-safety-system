@@ -50,6 +50,7 @@ def toggle_tourist(uid):
     if u.role != 'tourist' or u.id == current_user.id:
         return jsonify({'status': 'error', 'message': 'Only other tourist accounts can be toggled.'}), 403
     u.is_active_user = not u.is_active_user
+    u.save()
     db.session.commit()
     return jsonify({'status': 'ok', 'active': u.is_active_user})
 
@@ -147,6 +148,7 @@ def admin_edit_place(pid):
         p.entry_fee = request.form.get('entry_fee')
         p.timing = request.form.get('timing')
         p.contact = request.form.get('contact')
+        p.save()
         db.session.commit()
         flash('Place updated!', 'success')
         return redirect(url_for('main.admin_places'))
@@ -184,6 +186,7 @@ def update_incident(iid):
     inc.status = request.form.get('status', inc.status)
     inc.admin_note = request.form.get('admin_note', '')
     inc.updated_at = utcnow()
+    inc.save()
     db.session.commit()
     add_notification(inc.user_id, f'Incident #{inc.id} Updated',
                      f'Status changed to {inc.status}. {inc.admin_note}', 'info')
@@ -207,6 +210,7 @@ def resolve_sos(sid):
     s.status = 'resolved'
     s.resolved_at = utcnow()
     s.resolved_by = current_user.id
+    s.save()
     db.session.commit()
     add_notification(
         s.user_id, 'SOS Resolved',
@@ -278,6 +282,7 @@ def admin_edit_danger_zone(zid):
         z.radius = radius
         z.risk_level = request.form.get('risk_level', 'medium')
         z.is_active = 'is_active' in request.form
+        z.save()
         db.session.commit()
         flash('Danger zone updated!', 'success')
         return redirect(url_for('main.admin_danger_zones'))
